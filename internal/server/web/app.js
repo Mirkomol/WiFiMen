@@ -150,6 +150,7 @@ function render() {
   document.documentElement.lang = lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t()[node.dataset.t];
   for (const b of $('langs').children) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+  renderWhy(lang, mac => label(state?.devices.find(d => d.mac === mac) ?? { mac, name: '' }));
   if (!state) { $('headline').textContent = t().loading; return; }
 
   const error = lost ? t().errPanel : state.error === 'login' ? t().errLogin : state.error ? t().errNet : '';
@@ -212,5 +213,6 @@ stream.onmessage = e => { state = JSON.parse(e.data); lost = false; render(); };
 stream.onerror = () => { lost = true; render(); };
 addEventListener('resize', () => state && render());
 render();
+initWhy(render);
 loadDays();
 setInterval(loadDays, 30_000);

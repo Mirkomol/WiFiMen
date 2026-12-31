@@ -27,6 +27,18 @@ type Client struct {
 	PowerSaving bool
 }
 
+// Health is the modem's own condition.
+type Health struct {
+	CPU           int // percent
+	Memory        int // percent
+	UptimeSeconds int
+}
+
+// HealthReporter is implemented by modems that can report their condition.
+type HealthReporter interface {
+	Health(ctx context.Context) (Health, error)
+}
+
 // Modem is implemented by every supported modem.
 type Modem interface {
 	Traffic(ctx context.Context) (Traffic, error)

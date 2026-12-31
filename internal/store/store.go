@@ -3,6 +3,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -33,6 +34,7 @@ func Open(path string) (*Store, error) {
 	_, err = db.Exec(`
 		CREATE TABLE IF NOT EXISTS devices(mac TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
 			first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL);
+		CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value REAL NOT NULL);
 		CREATE TABLE IF NOT EXISTS days(day TEXT PRIMARY KEY, down INTEGER NOT NULL, up INTEGER NOT NULL);`)
 	if err != nil {
 		db.Close()
@@ -119,4 +121,21 @@ func (s *Store) Devices() ([]Device, error) {
 		out = append(out, d)
 	}
 	return out, rows.Err()
+}
+
+// Plan returns the tariff speed in Mbit/s, or 0 when not set.
+func (s *Store) Plan() (float64, error) {
+	var v float64
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'plan'`).Scan(&v)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return v, err
+}
+
+// SetPlan stores the tariff speed.
+func (s *Store) SetPlan(mbps float64) error {
+	_, err := s.db.Exec(`INSERT INTO settings(key, value) VALUES('plan', ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, mbps)
+	return err
 }

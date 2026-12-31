@@ -3,8 +3,8 @@
 See what is happening on your home Wi-Fi, in plain words.
 
 **Early development.** A live web panel works today: home speed, the devices on
-each Wi-Fi band, device names and daily traffic, in Uzbek, Russian and English.
-Diagnosis, blocking and the Mac app are next; see the [plan](docs/PLAN.md)
+each Wi-Fi band, device names, daily traffic and a “Why is it slow?” check, in
+Uzbek, Russian and English. Blocking and the Mac app are next; see the [plan](docs/PLAN.md)
 (in Uzbek).
 
 Full support: Vortex BT-G710AX. Other modems can be added by implementing
@@ -26,6 +26,10 @@ The modem only offers plain HTTP, so the password crosses your local network
 unencrypted, as it does when you use the modem's own page. The modem also ties
 a session to an IP address: while WiFiMen is signed in, other programs on the
 same computer can reach the panel too.
+
+“Why is it slow?” judges the provider, the modem, the Wi-Fi signal, the bands
+and who is downloading. It pings the modem and `1.1.1.1`; the optional speed test
+downloads about 24 MB from Cloudflare. Reading the Wi-Fi signal works on macOS.
 
 Per-device traffic share is an estimate from packet counts. The modem cannot
 tell which sites a device visits.

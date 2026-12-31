@@ -1,7 +1,7 @@
 # WiFiMen — reja
 
 Uy Wi-Fi’ini kuzatish va boshqarish ilovasi: oddiy, vizual, oddiy odam tushunadigan tilda.
-Holat: **2-bosqich tayyor** (2026-12-31).
+Holat: **3-bosqich tayyor** (2026-12-31).
 
 ## 1. Kelishilgan qarorlar
 

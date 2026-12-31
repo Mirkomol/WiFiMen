@@ -1,12 +1,12 @@
 :root {
   color-scheme: light dark;
   --bg: #edf2f4; --surface: #fff; --ink: #14232b; --muted: #546872; --line: #d5e0e5;
-  --down: #2a78d6; --up: #eb6834; --warn: #8a5a00; --warn-bg: #fff1cc;
+  --down: #2a78d6; --up: #eb6834; --warn: #8a5a00; --warn-bg: #fff1cc; --good: #146c2e; --bad: #a3161a; --bad-bg: #fde3e3;
 }
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0f181e; --surface: #17222a; --ink: #e8f0f3; --muted: #94a8b2; --line: #2a3943;
-    --down: #3987e5; --up: #d95926; --warn: #ffd57a; --warn-bg: #3a2f12;
+    --down: #3987e5; --up: #d95926; --warn: #ffd57a; --warn-bg: #3a2f12; --good: #6fd68b; --bad: #ffb3b0; --bad-bg: #44191b;
   }
 }
 * { box-sizing: border-box; }
@@ -60,3 +60,24 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 dialog input { width: 100%; margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .primary { background: var(--down); color: #fff; }
+.why { background: var(--surface); border-radius: 16px; padding: 16px; }
+.why form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.why .primary { padding: 8px 20px; }
+.why button:disabled { opacity: .5; cursor: wait; }
+.why input[type="number"] { width: 110px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.why .note { margin-bottom: 0; }
+#verdict { font-size: 18px; font-weight: 600; margin: 8px 0; text-wrap: pretty; }
+#findings li { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 12px 0; }
+#findings p { grid-column: 1 / -1; margin: 0; }
+#findings .advice { color: var(--muted); }
+/* A symbol and a word carry the state, so colour is never the only sign. */
+#findings .level { font-size: 14px; border-radius: 99px; padding: 0 10px; align-self: start; }
+#findings .level::before { margin-right: 6px; }
+#findings .ok .level { color: var(--good); }
+#findings .ok .level::before { content: "✓"; }
+#findings .warn .level { background: var(--warn-bg); color: var(--warn); }
+#findings .warn .level::before { content: "!"; }
+#findings .bad .level { background: var(--bad-bg); color: var(--bad); }
+#findings .bad .level::before { content: "✕"; }
+#findings .unknown .level { color: var(--muted); }
+#findings .unknown .level::before { content: "?"; }

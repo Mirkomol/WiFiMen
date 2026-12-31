@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"github.com/Mirkomol/WiFiMen/internal/collector"
+	"github.com/Mirkomol/WiFiMen/internal/diagnose"
 	"github.com/Mirkomol/WiFiMen/internal/modem/btg710ax"
 	"github.com/Mirkomol/WiFiMen/internal/modem/demo"
+	"github.com/Mirkomol/WiFiMen/internal/probe"
 	"github.com/Mirkomol/WiFiMen/internal/secret"
 	"github.com/Mirkomol/WiFiMen/internal/server"
 	"github.com/Mirkomol/WiFiMen/internal/source"
@@ -23,7 +25,9 @@ import (
 
 func serve(host, listen string, useDemo bool, interval time.Duration) error {
 	var modem source.Modem = demo.New()
+	var prober probe.Prober = probe.Demo{}
 	if !useDemo {
+		prober = probe.System{}
 		user, password, err := secret.Load(host)
 		if err != nil {
 			return fmt.Errorf("avval `wifimen login` ni ishga tushiring (%w)", err)
@@ -62,6 +66,10 @@ func serve(host, listen string, useDemo bool, interval time.Duration) error {
 		}
 	}
 
+	gateway := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		gateway = h
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	c := &collector.Collector{Modem: modem, Store: st, Interval: interval, HostMACs: macs, Demo: useDemo}
@@ -71,7 +79,7 @@ func serve(host, listen string, useDemo bool, interval time.Duration) error {
 		return err
 	}
 	go c.Run(ctx)
-	srv := &http.Server{Handler: server.New(c, st), ReadHeaderTimeout: 5 * time.Second,
+	srv := &http.Server{Handler: server.New(c, st, diagnose.Runner{Probe: prober, Modem: modem, Gateway: gateway}), ReadHeaderTimeout: 5 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	go func() {
 		<-ctx.Done()

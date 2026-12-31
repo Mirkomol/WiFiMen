@@ -55,6 +55,11 @@ func (m *Modem) advance() {
 	}
 }
 
+// Health implements source.HealthReporter.
+func (m *Modem) Health(context.Context) (source.Health, error) {
+	return source.Health{CPU: 7, Memory: 55, UptimeSeconds: 16 * 86400}, nil
+}
+
 // Traffic implements source.Modem.
 func (m *Modem) Traffic(context.Context) (source.Traffic, error) {
 	m.mu.Lock()

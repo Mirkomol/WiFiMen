@@ -8,6 +8,9 @@ import (
 	"time"
 
 	"github.com/Mirkomol/WiFiMen/internal/collector"
+	"github.com/Mirkomol/WiFiMen/internal/diagnose"
+	"github.com/Mirkomol/WiFiMen/internal/modem/demo"
+	"github.com/Mirkomol/WiFiMen/internal/probe"
 	"github.com/Mirkomol/WiFiMen/internal/store"
 )
 
@@ -18,13 +21,18 @@ func TestGuards(t *testing.T) {
 	}
 	defer st.Close()
 	st.Seen("02:00:00:00:00:01", time.Now())
-	h := New(&collector.Collector{Store: st}, st)
+	h := New(&collector.Collector{Store: st}, st,
+		diagnose.Runner{Probe: probe.Demo{}, Modem: demo.New(), Gateway: "192.168.1.1"})
 
 	for _, c := range []struct {
 		method, host, path, kind, body string
 		want                           int
 	}{
 		{"GET", "localhost:8090", "/api/state", "", "", 200},
+		{"PUT", "localhost", "/api/settings", "application/json", `{"plan":100}`, 204},
+		{"PUT", "localhost", "/api/settings", "application/json", `{"plan":-1}`, 400},
+		{"POST", "localhost", "/api/diagnose", "text/plain", `{}`, 400},
+		{"POST", "localhost", "/api/diagnose", "application/json", `{"speed":true}`, 200},
 		{"GET", "evil.example", "/api/state", "", "", 403},
 		{"PUT", "127.0.0.1:8090", "/api/devices/02:00:00:00:00:01", "text/plain", `{"name":"x"}`, 400},
 		{"PUT", "127.0.0.1:8090", "/api/devices/02:00:00:00:00:01", "application/json", `{"name":"x"}`, 204},

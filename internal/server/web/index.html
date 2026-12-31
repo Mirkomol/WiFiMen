@@ -31,6 +31,21 @@
   </section>
 
   <section>
+    <h2 id="whyTitle"></h2>
+    <p class="note" id="whyIntro"></p>
+    <div class="why">
+      <form id="whyForm">
+        <button type="submit" id="check" class="primary"></button>
+        <label class="plan"><span id="planLabel"></span> <input id="plan" type="number" min="0" max="10000" step="1" inputmode="numeric"></label>
+        <label><input id="speed" type="checkbox"> <span id="speedLabel"></span></label>
+      </form>
+      <p class="note" id="whyStatus" role="status"></p>
+      <p id="verdict" hidden></p>
+      <ul id="findings" hidden></ul>
+    </div>
+  </section>
+
+  <section>
     <h2 data-t="lanes"></h2>
     <p class="note" id="crowd"></p>
     <div class="lanes">
@@ -63,6 +78,7 @@
   </form>
 </dialog>
 <script src="i18n.js"></script>
+<script src="why.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
