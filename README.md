@@ -17,6 +17,20 @@ bin/wifimen serve    # web panel at http://127.0.0.1:8090
 bin/wifimen status   # current speed and connected devices, in the terminal
 ```
 
+## Mac app
+
+A native window with the same panel, live speed in the menu bar, and an option
+to start when you log in. It asks for the modem login on first start and keeps
+measuring after you close the window. Needs macOS 13 or later; build it with Go
+and the Xcode Command Line Tools:
+
+```sh
+sh desktop/mac/build.sh
+cp -R release/WiFiMen.app /Applications/
+```
+
+The app is signed only for your own computer, not notarized by Apple.
+
 No modem of this kind? `bin/wifimen -demo serve` shows the panel with invented
 data. The panel is reachable only from the computer it runs on.
 

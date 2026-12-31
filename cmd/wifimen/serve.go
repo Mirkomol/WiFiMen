@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -23,7 +24,7 @@ import (
 	"github.com/Mirkomol/WiFiMen/internal/store"
 )
 
-func serve(host, listen string, useDemo bool, interval time.Duration) error {
+func serve(host, listen string, useDemo, withParent bool, interval time.Duration) error {
 	var modem source.Modem = demo.New()
 	var prober probe.Prober = probe.Demo{}
 	if !useDemo {
@@ -72,6 +73,16 @@ func serve(host, listen string, useDemo bool, interval time.Duration) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if withParent {
+		// The Mac app holds the other end of the pipe; if it dies, so do we.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithCancel(ctx)
+		defer cancel()
+		go func() {
+			io.Copy(io.Discard, os.Stdin)
+			cancel()
+		}()
+	}
 	c := &collector.Collector{Modem: modem, Store: st, Interval: interval, HostMACs: macs, Demo: useDemo}
 
 	ln, err := net.Listen("tcp", listen)

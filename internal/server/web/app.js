@@ -31,6 +31,18 @@ function headline() {
   return text;
 }
 
+// Simple line glyphs: this computer, a phone (private address) or anything else.
+const GLYPHS = {
+  computer: 'M3.5 4h11v8h-11zM1.5 14.5h15',
+  phone: 'M5.5 2.5h7v13h-7zM8 13.5h2',
+  other: 'M2.5 7a10 10 0 0 1 13 0M5 10a6 6 0 0 1 8 0M9 13.5v.1',
+};
+function glyph(d) {
+  const node = svg('svg', { viewBox: '0 0 18 18', class: 'glyph', 'aria-hidden': 'true' });
+  node.append(svg('path', { d: GLYPHS[d.thisHost ? 'computer' : d.private ? 'phone' : 'other'] }));
+  return node;
+}
+
 function device(d) {
   const state_ = d.pps >= 100 ? t().active : d.pps >= 5 ? t().some : t().idle;
   const meta = [];
@@ -43,7 +55,7 @@ function device(d) {
   if (d.thisHost && d.name) meta.push(t().thisHost);
   if (d.private && !d.thisHost) meta.push(t().private);
 
-  const button = el('button', { className: 'device', type: 'button' }, el('b', { textContent: label(d) }));
+  const button = el('button', { className: 'device', type: 'button' }, glyph(d), el('b', { textContent: label(d) }));
   button.dataset.mac = d.mac;
   if (d.online) {
     const fill = el('i');
@@ -95,6 +107,13 @@ function drawLive() {
   for (const key of ['down', 'up']) {
     // Break the line where measurements are missing.
     const d = data.map((s, i) => `${i && s.at - data[i - 1].at <= 20 ? 'L' : 'M'}${x(s.at).toFixed(1)} ${box.y(s[key]).toFixed(1)}`).join('');
+    if (d) {
+      // A soft fill under each unbroken stretch of the line.
+      for (const part of d.split('M').filter(Boolean)) {
+        const points = part.split('L'), first = points[0].split(' ')[0], last = points.at(-1).split(' ')[0];
+        chart.append(svg('path', { d: `M${part}L${last} ${box.bottom}L${first} ${box.bottom}Z`, fill: `var(--${key})`, opacity: 0.1 }));
+      }
+    }
     chart.append(svg('path', { d, fill: 'none', stroke: `var(--${key})`, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
   }
   liveHit = { data, x };
@@ -146,11 +165,20 @@ hover($('days'), $('daysTip'), at => {
   return v ? { x: xs[i], text: `${v.day}\n${t().dl}: ${size(v.down)}\n${t().ul}: ${size(v.up)}` } : null;
 });
 
+const current = () => ['devices', 'why', 'history'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+
 function render() {
   document.documentElement.lang = lang;
   for (const node of document.querySelectorAll('[data-t]')) node.textContent = t()[node.dataset.t];
   for (const b of $('langs').children) b.setAttribute('aria-pressed', b.dataset.lang === lang);
   renderWhy(lang, mac => label(state?.devices.find(d => d.mac === mac) ?? { mac, name: '' }));
+  const view = current();
+  for (const s of document.querySelectorAll('[data-view]')) s.hidden = s.dataset.view !== view;
+  for (const a of document.querySelectorAll('#nav a')) a.toggleAttribute('aria-current', false);
+  document.querySelector(`#nav a[href="#${view}"]`).setAttribute('aria-current', 'page');
+  // The Mac app's menu bar speaks the same language as the panel.
+  window.webkit?.messageHandlers.lang.postMessage(lang);
   if (!state) { $('headline').textContent = t().loading; return; }
 
   const error = lost ? t().errPanel : state.error === 'login' ? t().errLogin : state.error ? t().errNet : '';
@@ -169,6 +197,7 @@ function render() {
 
   const online = state.devices.filter(d => d.online).sort((a, b) => b.share - a.share || a.mac.localeCompare(b.mac));
   const slow = online.filter(d => d.band === '2.4GHz'), fast = online.filter(d => d.band === '5GHz');
+  fill($('top'), online.slice(0, 3));
   fill($('band24'), slow);
   fill($('band5'), fast);
   $('crowd').textContent = slow.length >= 5 && slow.length >= 3 * fast.length ? t().crowd(slow.length, fast.length) : '';
@@ -178,7 +207,8 @@ function render() {
   $('offlineTitle').textContent = t().offline(offline.length);
   fill($('offline'), offline);
 
-  drawLive();
+  if (view === 'overview') drawLive();
+  if (view !== 'history') return;
   drawDays();
   if (!days.length) $('days').append(svg('text', { x: '50%', y: '50%', 'text-anchor': 'middle' }, t().noHistory));
 }

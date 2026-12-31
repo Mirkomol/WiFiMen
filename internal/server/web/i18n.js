@@ -1,6 +1,7 @@
 'use strict';
 const I18N = {
   uz: {
+    overview: 'Umumiy', devices: 'Qurilmalar', whyShort: 'Nega sekin?', historyShort: 'Tarix', busiest: 'Hozir eng faol', slowAsk: 'Internet sekinmi?', slowHint: 'Sababini va nima qilishni bir bosishda bilib oling.',
     down: 'Yuklab olinyapti', up: 'Yuborilyapti', today: 'Bugun jami',
     liveCaption: 'Butun uy tezligi, oxirgi 5 daqiqa',
     lanes: 'Uyingizdagi Wi-Fi yölaklari', band24: 'uzoqqa yetadi, lekin sekinroq', band5: 'tez, lekin yaqin masofaga',
@@ -22,6 +23,7 @@ const I18N = {
     noHistory: 'Tarix hali yig‘ilmagan.', locale: 'uz-Latn-UZ',
   },
   ru: {
+    overview: 'Обзор', devices: 'Устройства', whyShort: 'Почему медленно', historyShort: 'История', busiest: 'Сейчас активнее всех', slowAsk: 'Интернет тормозит?', slowHint: 'Узнайте причину и что делать одним нажатием.',
     down: 'Загрузка', up: 'Отдача', today: 'Всего за сегодня',
     liveCaption: 'Скорость всего дома за последние 5 минут',
     lanes: 'Полосы вашего Wi-Fi', band24: 'бьёт дальше, но медленнее', band5: 'быстро, но на коротком расстоянии',
@@ -43,6 +45,7 @@ const I18N = {
     noHistory: 'История ещё не накоплена.', locale: 'ru-RU',
   },
   en: {
+    overview: 'Overview', devices: 'Devices', whyShort: 'Why slow?', historyShort: 'History', busiest: 'Busiest right now', slowAsk: 'Is the internet slow?', slowHint: 'Find the cause and what to do in one click.',
     down: 'Downloading', up: 'Uploading', today: 'Total today',
     liveCaption: 'Speed of the whole home, last 5 minutes',
     lanes: 'Your Wi-Fi lanes', band24: 'reaches far, but slower', band5: 'fast, but short range',

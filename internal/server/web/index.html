@@ -2,68 +2,78 @@
 <html lang="uz">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>WiFiMen</title>
+<link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<header>
-  <strong class="brand">WiFiMen</strong>
-  <span id="demo" class="badge" hidden></span>
-  <nav id="langs" aria-label="Language">
-    <button data-lang="uz">Öz</button><button data-lang="ru">Ру</button><button data-lang="en">En</button>
+<aside>
+  <div class="brand"><img src="icon.svg" alt="" width="28" height="28"><strong>WiFiMen</strong></div>
+  <nav id="nav">
+    <a href="#overview"><svg viewBox="0 0 20 20"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg><span data-t="overview"></span></a>
+    <a href="#devices"><svg viewBox="0 0 20 20"><rect x="2.5" y="4" width="11" height="8.5" rx="1.5"/><path d="M1.5 15.5h12M15 7.5h2.5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H15a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/></svg><span data-t="devices"></span></a>
+    <a href="#why"><svg viewBox="0 0 20 20"><path d="M2.5 11h3l2-6 4 11 2-5h4"/></svg><span data-t="whyShort"></span></a>
+    <a href="#history"><svg viewBox="0 0 20 20"><path d="M4 16.5v-6M8 16.5v-12M12 16.5v-8M16 16.5v-10"/></svg><span data-t="historyShort"></span></a>
   </nav>
-</header>
+  <div class="foot">
+    <span id="demo" class="badge" hidden></span>
+    <div id="langs" role="group" aria-label="Language">
+      <button data-lang="uz">Öz</button><button data-lang="ru">Ру</button><button data-lang="en">En</button>
+    </div>
+  </div>
+</aside>
 <main>
   <p id="alert" role="alert" hidden></p>
-  <section class="now">
+
+  <section data-view="overview">
     <h1 id="headline" aria-live="polite"></h1>
     <dl class="speeds">
-      <div class="down"><dt data-t="down"></dt><dd><span id="down">0</span> <small>Mbit/s</small></dd></div>
-      <div class="up"><dt data-t="up"></dt><dd><span id="up">0</span> <small>Mbit/s</small></dd></div>
-      <div><dt data-t="today"></dt><dd><span id="today">0</span> <small id="todayUnit">MB</small></dd></div>
+      <div class="card down"><dt data-t="down"></dt><dd><span id="down">0</span> <small>Mbit/s</small></dd></div>
+      <div class="card up"><dt data-t="up"></dt><dd><span id="up">0</span> <small>Mbit/s</small></dd></div>
+      <div class="card total"><dt data-t="today"></dt><dd><span id="today">0</span> <small id="todayUnit">MB</small></dd></div>
     </dl>
-    <figure class="chart">
+    <figure class="card chart">
+      <figcaption data-t="liveCaption"></figcaption>
       <svg id="live" role="img"></svg>
       <div class="tip" id="liveTip" hidden></div>
-      <figcaption data-t="liveCaption"></figcaption>
     </figure>
+    <h2 data-t="busiest"></h2>
+    <div class="card"><ul id="top"></ul></div>
+    <a class="card link" href="#why"><b data-t="slowAsk"></b><span data-t="slowHint"></span></a>
   </section>
 
-  <section>
-    <h2 id="whyTitle"></h2>
-    <p class="note" id="whyIntro"></p>
-    <div class="why">
-      <form id="whyForm">
-        <button type="submit" id="check" class="primary"></button>
-        <label class="plan"><span id="planLabel"></span> <input id="plan" type="number" min="0" max="10000" step="1" inputmode="numeric"></label>
-        <label><input id="speed" type="checkbox"> <span id="speedLabel"></span></label>
-      </form>
-      <p class="note" id="whyStatus" role="status"></p>
-      <p id="verdict" hidden></p>
-      <ul id="findings" hidden></ul>
-    </div>
-  </section>
-
-  <section>
-    <h2 data-t="lanes"></h2>
+  <section data-view="devices" hidden>
+    <h1 data-t="devices"></h1>
     <p class="note" id="crowd"></p>
     <div class="lanes">
-      <div class="lane"><h3>2.4 GHz <small data-t="band24"></small></h3><ul id="band24"></ul></div>
-      <div class="lane"><h3>5 GHz <small data-t="band5"></small></h3><ul id="band5"></ul></div>
+      <div><h2>2.4 GHz <small data-t="band24"></small></h2><div class="card"><ul id="band24"></ul></div></div>
+      <div><h2>5 GHz <small data-t="band5"></small></h2><div class="card"><ul id="band5"></ul></div></div>
     </div>
     <p class="note" data-t="shareNote"></p>
-    <details id="offlineBox"><summary id="offlineTitle"></summary><ul id="offline"></ul></details>
+    <details id="offlineBox"><summary id="offlineTitle"></summary><div class="card"><ul id="offline"></ul></div></details>
   </section>
 
-  <section>
-    <h2 data-t="history"></h2>
-    <figure class="chart">
+  <section data-view="why" hidden>
+    <h1 id="whyTitle"></h1>
+    <p class="note" id="whyIntro"></p>
+    <form id="whyForm" class="card">
+      <label class="row"><span id="planLabel"></span><input id="plan" type="number" min="0" max="10000" step="1" inputmode="numeric"></label>
+      <label class="row"><span id="speedLabel"></span><input id="speed" type="checkbox" role="switch"></label>
+      <div class="row"><span class="note" id="whyStatus" role="status"></span><button type="submit" id="check" class="primary"></button></div>
+    </form>
+    <p id="verdict" class="card" hidden></p>
+    <ul id="findings" class="card" hidden></ul>
+  </section>
+
+  <section data-view="history" hidden>
+    <h1 data-t="history"></h1>
+    <figure class="card chart">
+      <figcaption data-t="historyCaption"></figcaption>
       <svg id="days" role="img"></svg>
       <div class="tip" id="daysTip" hidden></div>
-      <figcaption data-t="historyCaption"></figcaption>
     </figure>
-    <details><summary data-t="table"></summary><table id="daysTable"></table></details>
+    <details><summary data-t="table"></summary><div class="card"><table id="daysTable"></table></div></details>
   </section>
 </main>
 <dialog id="rename">

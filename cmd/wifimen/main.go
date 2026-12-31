@@ -22,8 +22,9 @@ func main() {
 	wait := flag.Duration("for", 5*time.Second, "how long to measure")
 	listen := flag.String("listen", "127.0.0.1:8090", "panel address (this computer only)")
 	useDemo := flag.Bool("demo", false, "show invented data, without a modem")
+	parent := flag.Bool("with-parent", false, "stop serving when standard input closes")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "wifimen [-modem address] [-listen addr] [-demo] login | status | serve")
+		fmt.Fprintln(os.Stderr, "wifimen [-modem address] [-listen addr] [-demo] login | has-login | status | serve")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -32,8 +33,10 @@ func main() {
 	switch flag.Arg(0) {
 	case "login":
 		err = login(*host)
+	case "has-login":
+		_, _, err = secret.Load(*host)
 	case "serve":
-		err = serve(*host, *listen, *useDemo, *wait)
+		err = serve(*host, *listen, *useDemo, *parent, *wait)
 	case "status":
 		err = status(*host, *wait)
 	default:
@@ -47,15 +50,7 @@ func main() {
 }
 
 func login(host string) error {
-	fmt.Print("Modem logini: ")
-	user, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil {
-		return err
-	}
-	user = strings.TrimSpace(user)
-	fmt.Print("Parol (ekranda körinmaydi): ")
-	password, err := term.ReadPassword(int(os.Stdin.Fd()))
-	fmt.Println()
+	user, password, err := askLogin()
 	if err != nil {
 		return err
 	}
@@ -71,6 +66,32 @@ func login(host string) error {
 	}
 	fmt.Println("Tayyor. Parol Keychain’da saqlandi.")
 	return nil
+}
+
+// askLogin prompts on a terminal; otherwise it reads two lines, the user name
+// and the password, so another program can pass them without arguments.
+func askLogin() (string, []byte, error) {
+	in := bufio.NewReader(os.Stdin)
+	terminal := term.IsTerminal(int(os.Stdin.Fd()))
+	if terminal {
+		fmt.Print("Modem logini: ")
+	}
+	user, err := in.ReadString('\n')
+	if err != nil {
+		return "", nil, err
+	}
+	user = strings.TrimSpace(user)
+	if !terminal {
+		password, err := in.ReadString('\n')
+		if err != nil {
+			return "", nil, err
+		}
+		return user, []byte(strings.TrimRight(password, "\r\n")), nil
+	}
+	fmt.Print("Parol (ekranda körinmaydi): ")
+	password, err := term.ReadPassword(int(os.Stdin.Fd()))
+	fmt.Println()
+	return user, password, err
 }
 
 func status(host string, wait time.Duration) error {
