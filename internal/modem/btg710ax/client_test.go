@@ -47,7 +47,14 @@ func fakeModem(t *testing.T, password string) *Client {
 			loggedIn = false
 		default:
 			if !loggedIn {
-				http.Redirect(w, r, "/admin/login.asp", http.StatusFound)
+				// Like the real modem: bare HTML without a status line.
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				io.WriteString(conn, "<HTML><HEAD><TITLE>Login</TITLE></HEAD>\n<BODY></BODY></HTML>")
+				conn.Close()
 				return
 			}
 			switch r.URL.Path {

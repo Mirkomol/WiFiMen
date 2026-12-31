@@ -63,6 +63,11 @@ func (c *Client) do(ctx context.Context, method, path, body string) (int, string
 	}
 	res, err := c.http.Do(req)
 	if err != nil {
+		// Without a session the modem sends a bare HTML login notice with
+		// no status line, which is not valid HTTP.
+		if msg := err.Error(); strings.Contains(msg, "malformed HTTP response") && strings.Contains(msg, "<TITLE>Login</TITLE>") {
+			return 0, "", errNoSession
+		}
 		return 0, "", err
 	}
 	defer res.Body.Close()
@@ -101,7 +106,8 @@ func (c *Client) login(ctx context.Context) error {
 		field{"challenge", ""},
 		field{"encodePassword", base64.StdEncoding.EncodeToString([]byte(c.password))},
 	)
-	if _, _, err := c.do(ctx, http.MethodPost, "/boaform/admin/formLogin", body); err != nil {
+	// The answer to the login itself is not trusted; the page check below is.
+	if _, _, err := c.do(ctx, http.MethodPost, "/boaform/admin/formLogin", body); err != nil && !errors.Is(err, errNoSession) {
 		return err
 	}
 	if _, err := c.page(ctx, statsPath); errors.Is(err, errNoSession) {
@@ -117,7 +123,7 @@ func (c *Client) Verify(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	logout := form(field{"save", "logout"}, field{"submit-url", "/admin/logout.asp"})
-	if _, _, err := c.do(ctx, http.MethodPost, "/boaform/admin/formLogout", logout); err != nil {
+	if _, _, err := c.do(ctx, http.MethodPost, "/boaform/admin/formLogout", logout); err != nil && !errors.Is(err, errNoSession) {
 		return err
 	}
 	if _, err := c.page(ctx, statsPath); err == nil {
