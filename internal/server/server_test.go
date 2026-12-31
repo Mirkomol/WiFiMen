@@ -1,0 +1,45 @@
+package server
+
+import (
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Mirkomol/WiFiMen/internal/collector"
+	"github.com/Mirkomol/WiFiMen/internal/store"
+)
+
+func TestGuards(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	st.Seen("02:00:00:00:00:01", time.Now())
+	h := New(&collector.Collector{Store: st}, st)
+
+	for _, c := range []struct {
+		method, host, path, kind, body string
+		want                           int
+	}{
+		{"GET", "localhost:8090", "/api/state", "", "", 200},
+		{"GET", "evil.example", "/api/state", "", "", 403},
+		{"PUT", "127.0.0.1:8090", "/api/devices/02:00:00:00:00:01", "text/plain", `{"name":"x"}`, 400},
+		{"PUT", "127.0.0.1:8090", "/api/devices/02:00:00:00:00:01", "application/json", `{"name":"x"}`, 204},
+		{"PUT", "127.0.0.1:8090", "/api/devices/02:00:00:00:00:02", "application/json", `{"name":"x"}`, 404},
+		{"PUT", "127.0.0.1:8090", "/api/devices/02:00:00:00:00:01", "application/json", `{"name":"` + strings.Repeat("a", 41) + `"}`, 400},
+	} {
+		r := httptest.NewRequest(c.method, c.path, strings.NewReader(c.body))
+		r.Host = c.host
+		if c.kind != "" {
+			r.Header.Set("Content-Type", c.kind)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.want {
+			t.Errorf("%s %s host=%s: %d, want %d", c.method, c.path, c.host, w.Code, c.want)
+		}
+	}
+}

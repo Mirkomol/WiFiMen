@@ -20,8 +20,10 @@ import (
 func main() {
 	host := flag.String("modem", "192.168.1.1", "modem address")
 	wait := flag.Duration("for", 5*time.Second, "how long to measure")
+	listen := flag.String("listen", "127.0.0.1:8090", "panel address (this computer only)")
+	useDemo := flag.Bool("demo", false, "show invented data, without a modem")
 	flag.Usage = func() {
-		fmt.Fprintln(os.Stderr, "wifimen [-modem address] [-for 5s] login | status")
+		fmt.Fprintln(os.Stderr, "wifimen [-modem address] [-listen addr] [-demo] login | status | serve")
 		flag.PrintDefaults()
 	}
 	flag.Parse()
@@ -30,6 +32,8 @@ func main() {
 	switch flag.Arg(0) {
 	case "login":
 		err = login(*host)
+	case "serve":
+		err = serve(*host, *listen, *useDemo, *wait)
 	case "status":
 		err = status(*host, *wait)
 	default:

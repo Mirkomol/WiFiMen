@@ -1,0 +1,216 @@
+'use strict';
+const $ = id => document.getElementById(id);
+let lang = localStorage.lang in I18N ? localStorage.lang : 'uz';
+let state = null, days = [], lost = false;
+const t = () => I18N[lang];
+
+const el = (tag, props = {}, ...kids) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+};
+const svg = (tag, attrs, text) => {
+  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const num = (v, digits = 1) => v.toLocaleString(t().locale, { maximumFractionDigits: digits });
+const bytes = b => b >= 1e9 ? [num(b / 1e9), 'GB'] : [num(b / 1e6, 0), 'MB'];
+const size = b => bytes(b).join(' ');
+const label = d => d.name || (d.thisHost ? t().thisHost : `${t().unnamed} …${d.mac.slice(-5)}`);
+
+// Speed thresholds in Mbit/s for the one-sentence summary.
+function headline() {
+  const s = state.live.at(-1);
+  if (!s) return t().loading;
+  const total = s.down + s.up;
+  let text = total < 1 ? t().quiet : total < 20 ? t().normal : t().busy;
+  const top = state.devices.filter(d => d.online).sort((a, b) => b.share - a.share)[0];
+  if (total >= 1 && top && top.share >= 0.4) text += ' ' + t().top(label(top));
+  return text;
+}
+
+function device(d) {
+  const state_ = d.pps >= 100 ? t().active : d.pps >= 5 ? t().some : t().idle;
+  const meta = [];
+  if (d.online) {
+    const q = d.link >= 100 ? t().good : d.link >= 40 ? t().fair : t().weak;
+    meta.push(`${q}, ${num(d.link, 0)} Mbit`);
+  } else {
+    meta.push(t().seen(new Date(d.lastSeen * 1000).toLocaleString(t().locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
+  }
+  if (d.thisHost && d.name) meta.push(t().thisHost);
+  if (d.private && !d.thisHost) meta.push(t().private);
+
+  const button = el('button', { className: 'device', type: 'button' }, el('b', { textContent: label(d) }));
+  button.dataset.mac = d.mac;
+  if (d.online) {
+    const fill = el('i');
+    fill.style.width = `${Math.round(d.share * 100)}%`;
+    button.append(el('span', { className: 'state', textContent: `${state_}, ${num(d.share * 100, 0)}%` }),
+      el('span', { className: 'bar' }, fill));
+  }
+  button.append(el('span', { className: 'meta', textContent: meta.join(', ') }));
+  return el('li', {}, button);
+}
+
+function fill(list, items) {
+  // Keep keyboard focus on the same device across live updates.
+  const focused = list.contains(document.activeElement) ? document.activeElement.dataset.mac : null;
+  list.replaceChildren(...(items.length ? items.map(device) : [el('li', { className: 'empty', textContent: t().none })]));
+  if (focused) list.querySelector(`[data-mac="${focused}"]`)?.focus();
+}
+
+// niceMax returns a round axis maximum at or above v.
+function niceMax(v, floor) {
+  v = Math.max(v, floor);
+  const step = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 4, 5, 10].map(m => m * step).find(m => m >= v);
+}
+
+function frame(chart, max, unit) {
+  const w = chart.clientWidth || 600, h = chart.clientHeight || 190;
+  const box = { left: 44, right: w - 8, top: 28, bottom: h - 22 };
+  chart.setAttribute('viewBox', `0 0 ${w} ${h}`);
+  chart.replaceChildren();
+  for (const f of [0, 0.5, 1]) {
+    const y = box.bottom - f * (box.bottom - box.top);
+    chart.append(svg('line', { x1: box.left, x2: box.right, y1: y, y2: y, class: 'grid' }),
+      svg('text', { x: box.left - 6, y: y + 4, 'text-anchor': 'end' }, num(max * f, 2)));
+  }
+  chart.append(svg('text', { x: 0, y: 10 }, unit));
+  box.y = v => box.bottom - v / max * (box.bottom - box.top);
+  return box;
+}
+
+let liveHit = null;
+function drawLive() {
+  const chart = $('live'), data = state.live;
+  const max = niceMax(Math.max(0, ...data.map(s => Math.max(s.down, s.up))), 2);
+  const box = frame(chart, max, 'Mbit/s');
+  const end = data.at(-1)?.at ?? 0, span = 300;
+  const x = at => box.right - (end - at) / span * (box.right - box.left);
+  chart.setAttribute('aria-label', t().liveCaption);
+  for (const key of ['down', 'up']) {
+    // Break the line where measurements are missing.
+    const d = data.map((s, i) => `${i && s.at - data[i - 1].at <= 20 ? 'L' : 'M'}${x(s.at).toFixed(1)} ${box.y(s[key]).toFixed(1)}`).join('');
+    chart.append(svg('path', { d, fill: 'none', stroke: `var(--${key})`, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+  }
+  liveHit = { data, x };
+}
+
+let daysHit = null;
+function drawDays() {
+  const chart = $('days');
+  const max = niceMax(Math.max(0, ...days.map(d => Math.max(d.down, d.up))) / 1e9, 0.1);
+  const box = frame(chart, max, 'GB');
+  chart.setAttribute('aria-label', t().historyCaption);
+  const slot = (box.right - box.left) / 30, width = Math.max(2, Math.min(12, slot / 2 - 2));
+  const dates = Array.from({ length: 30 }, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 29 + i); return d.toLocaleDateString('sv'); });
+  const byDay = new Map(days.map(d => [d.day, d]));
+  dates.forEach((day, i) => {
+    const mid = box.left + slot * (i + 0.5), v = byDay.get(day);
+    ['down', 'up'].forEach((key, k) => {
+      if (!v || !v[key]) return;
+      const x = mid + (k ? 1 : -width - 1), y = box.y(v[key] / 1e9), r = Math.min(3, box.bottom - y);
+      chart.append(svg('path', { d: `M${x} ${box.bottom}V${y + r}q0 ${-r} ${r} ${-r}h${width - 2 * r}q${r} 0 ${r} ${r}V${box.bottom}z`, fill: `var(--${key})` }));
+    });
+    if (i % 7 === 1) chart.append(svg('text', { x: mid, y: box.bottom + 16, 'text-anchor': 'middle' }, day.slice(8) + '.' + day.slice(5, 7)));
+  });
+  daysHit = { dates, byDay, x: i => box.left + slot * (i + 0.5) };
+
+  const rows = days.slice().reverse().map(d => el('tr', {}, el('td', { textContent: d.day }), el('td', { textContent: size(d.down) }), el('td', { textContent: size(d.up) })));
+  $('daysTable').replaceChildren(el('tr', {}, ...[t().day, t().dl, t().ul].map(h => el('th', { textContent: h }))), ...rows);
+}
+
+function hover(chart, tip, pick) {
+  chart.addEventListener('pointermove', e => {
+    const found = pick(e.offsetX);
+    tip.hidden = !found;
+    if (!found) return;
+    tip.textContent = found.text;
+    tip.style.left = `${Math.max(8, Math.min(found.x + 12, chart.clientWidth - tip.offsetWidth))}px`;
+  });
+  chart.addEventListener('pointerleave', () => { tip.hidden = true; });
+}
+const nearest = (xs, at) => xs.reduce((best, x, i) => Math.abs(x - at) < Math.abs(xs[best] - at) ? i : best, 0);
+hover($('live'), $('liveTip'), at => {
+  if (!liveHit?.data.length) return null;
+  const xs = liveHit.data.map(s => liveHit.x(s.at)), i = nearest(xs, at), s = liveHit.data[i];
+  return { x: xs[i], text: `${new Date(s.at * 1000).toLocaleTimeString(t().locale)}\n${t().down}: ${num(s.down)} Mbit/s\n${t().up}: ${num(s.up)} Mbit/s` };
+});
+hover($('days'), $('daysTip'), at => {
+  if (!daysHit) return null;
+  const xs = daysHit.dates.map((_, i) => daysHit.x(i)), i = nearest(xs, at), v = daysHit.byDay.get(daysHit.dates[i]);
+  return v ? { x: xs[i], text: `${v.day}\n${t().dl}: ${size(v.down)}\n${t().ul}: ${size(v.up)}` } : null;
+});
+
+function render() {
+  document.documentElement.lang = lang;
+  for (const node of document.querySelectorAll('[data-t]')) node.textContent = t()[node.dataset.t];
+  for (const b of $('langs').children) b.setAttribute('aria-pressed', b.dataset.lang === lang);
+  if (!state) { $('headline').textContent = t().loading; return; }
+
+  const error = lost ? t().errPanel : state.error === 'login' ? t().errLogin : state.error ? t().errNet : '';
+  $('alert').hidden = !error;
+  $('alert').textContent = error;
+  $('demo').hidden = !state.demo;
+  $('demo').textContent = t().demo;
+
+  const s = state.live.at(-1);
+  $('headline').textContent = headline();
+  $('down').textContent = s ? num(s.down) : '–';
+  $('up').textContent = s ? num(s.up) : '–';
+  const [value, unit] = bytes(state.today.down + state.today.up);
+  $('today').textContent = value;
+  $('todayUnit').textContent = unit;
+
+  const online = state.devices.filter(d => d.online).sort((a, b) => b.share - a.share || a.mac.localeCompare(b.mac));
+  const slow = online.filter(d => d.band === '2.4GHz'), fast = online.filter(d => d.band === '5GHz');
+  fill($('band24'), slow);
+  fill($('band5'), fast);
+  $('crowd').textContent = slow.length >= 5 && slow.length >= 3 * fast.length ? t().crowd(slow.length, fast.length) : '';
+
+  const offline = state.devices.filter(d => !d.online);
+  $('offlineBox').hidden = !offline.length;
+  $('offlineTitle').textContent = t().offline(offline.length);
+  fill($('offline'), offline);
+
+  drawLive();
+  drawDays();
+  if (!days.length) $('days').append(svg('text', { x: '50%', y: '50%', 'text-anchor': 'middle' }, t().noHistory));
+}
+
+document.addEventListener('click', e => {
+  const l = e.target.closest('[data-lang]');
+  if (l) { lang = localStorage.lang = l.dataset.lang; render(); return; }
+  const b = e.target.closest('.device');
+  if (!b) return;
+  const d = state.devices.find(d => d.mac === b.dataset.mac);
+  $('name').value = d.name;
+  $('mac').textContent = d.mac;
+  $('rename').returnValue = '';
+  $('rename').showModal();
+});
+$('rename').addEventListener('close', async () => {
+  if ($('rename').returnValue !== 'save') return;
+  const mac = $('mac').textContent, name = $('name').value.trim();
+  const res = await fetch(`/api/devices/${mac}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).catch(() => null);
+  if (res?.ok) { const d = state.devices.find(d => d.mac === mac); if (d) d.name = name; }
+  else lost = true;
+  render();
+});
+
+async function loadDays() {
+  const res = await fetch('/api/days').catch(() => null);
+  if (res?.ok) { days = await res.json(); render(); }
+}
+
+const stream = new EventSource('/api/stream');
+stream.onmessage = e => { state = JSON.parse(e.data); lost = false; render(); };
+stream.onerror = () => { lost = true; render(); };
+addEventListener('resize', () => state && render());
+render();
+loadDays();
+setInterval(loadDays, 30_000);

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WiFiMen</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <strong class="brand">WiFiMen</strong>
+  <span id="demo" class="badge" hidden></span>
+  <nav id="langs" aria-label="Language">
+    <button data-lang="uz">Öz</button><button data-lang="ru">Ру</button><button data-lang="en">En</button>
+  </nav>
+</header>
+<main>
+  <p id="alert" role="alert" hidden></p>
+  <section class="now">
+    <h1 id="headline" aria-live="polite"></h1>
+    <dl class="speeds">
+      <div class="down"><dt data-t="down"></dt><dd><span id="down">0</span> <small>Mbit/s</small></dd></div>
+      <div class="up"><dt data-t="up"></dt><dd><span id="up">0</span> <small>Mbit/s</small></dd></div>
+      <div><dt data-t="today"></dt><dd><span id="today">0</span> <small id="todayUnit">MB</small></dd></div>
+    </dl>
+    <figure class="chart">
+      <svg id="live" role="img"></svg>
+      <div class="tip" id="liveTip" hidden></div>
+      <figcaption data-t="liveCaption"></figcaption>
+    </figure>
+  </section>
+
+  <section>
+    <h2 data-t="lanes"></h2>
+    <p class="note" id="crowd"></p>
+    <div class="lanes">
+      <div class="lane"><h3>2.4 GHz <small data-t="band24"></small></h3><ul id="band24"></ul></div>
+      <div class="lane"><h3>5 GHz <small data-t="band5"></small></h3><ul id="band5"></ul></div>
+    </div>
+    <p class="note" data-t="shareNote"></p>
+    <details id="offlineBox"><summary id="offlineTitle"></summary><ul id="offline"></ul></details>
+  </section>
+
+  <section>
+    <h2 data-t="history"></h2>
+    <figure class="chart">
+      <svg id="days" role="img"></svg>
+      <div class="tip" id="daysTip" hidden></div>
+      <figcaption data-t="historyCaption"></figcaption>
+    </figure>
+    <details><summary data-t="table"></summary><table id="daysTable"></table></details>
+  </section>
+</main>
+<dialog id="rename">
+  <form method="dialog">
+    <label for="name" data-t="renameLabel"></label>
+    <input id="name" maxlength="40" autocomplete="off">
+    <p class="note" id="mac"></p>
+    <div class="actions">
+      <button value="cancel" data-t="cancel"></button>
+      <button value="save" class="primary" data-t="save"></button>
+    </div>
+  </form>
+</dialog>
+<script src="i18n.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

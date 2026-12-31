@@ -1,0 +1,85 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"github.com/Mirkomol/WiFiMen/internal/collector"
+	"github.com/Mirkomol/WiFiMen/internal/modem/btg710ax"
+	"github.com/Mirkomol/WiFiMen/internal/modem/demo"
+	"github.com/Mirkomol/WiFiMen/internal/secret"
+	"github.com/Mirkomol/WiFiMen/internal/server"
+	"github.com/Mirkomol/WiFiMen/internal/source"
+	"github.com/Mirkomol/WiFiMen/internal/store"
+)
+
+func serve(host, listen string, useDemo bool, interval time.Duration) error {
+	var modem source.Modem = demo.New()
+	if !useDemo {
+		user, password, err := secret.Load(host)
+		if err != nil {
+			return fmt.Errorf("avval `wifimen login` ni ishga tushiring (%w)", err)
+		}
+		if modem, err = btg710ax.New(host, user, password); err != nil {
+			return err
+		}
+	}
+
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return err
+	}
+	dir = filepath.Join(dir, "WiFiMen")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	name := "wifimen.db"
+	if useDemo {
+		name = "demo.db" // never mix invented data with real history
+	}
+	st, err := store.Open(filepath.Join(dir, name))
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	macs := map[string]bool{}
+	ifaces, err := net.Interfaces()
+	if err != nil {
+		return err
+	}
+	for _, i := range ifaces {
+		if len(i.HardwareAddr) > 0 {
+			macs[i.HardwareAddr.String()] = true
+		}
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	c := &collector.Collector{Modem: modem, Store: st, Interval: interval, HostMACs: macs, Demo: useDemo}
+
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	go c.Run(ctx)
+	srv := &http.Server{Handler: server.New(c, st), ReadHeaderTimeout: 5 * time.Second,
+		BaseContext: func(net.Listener) context.Context { return ctx }}
+	go func() {
+		<-ctx.Done()
+		srv.Close()
+	}()
+	fmt.Println("WiFiMen: http://" + ln.Addr().String())
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
