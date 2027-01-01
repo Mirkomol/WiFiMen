@@ -169,6 +169,34 @@ dialog .note { margin-top: 8px; }
 #scanNotes { margin-top: 10px; color: var(--muted); font-size: 13px; }
 #scanNotes li { margin-top: 4px; }
 
+.status { padding: 18px 20px; margin-bottom: 8px; border-left: 6px solid var(--muted); }
+.status h1 { margin: 0; }
+.status p { margin: 6px 0 0; color: var(--muted); }
+.status.ok { border-left-color: #30b856; } .status.warn { border-left-color: #f0a020; } .status.bad { border-left-color: #e5383b; }
+#people { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+.person { display: flex; align-items: center; gap: 10px; padding: 10px 0; }
+.person > span:last-child { display: flex; flex-direction: column; }
+.person small { color: var(--muted); }
+.face { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--fill); color: var(--muted); font-weight: 600; }
+.person.here .face { background: #30b856; color: #fff; }
+.segments { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; margin-bottom: 14px; }
+.segments a { padding: 4px 18px; border-radius: 7px; color: inherit; text-decoration: none; font-size: 13px; }
+.segments a[aria-current] { background: var(--surface); box-shadow: var(--shadow); font-weight: 600; }
+.naming { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; margin-bottom: 14px; }
+#kinds { border: 0; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+#kinds legend { margin-bottom: 4px; }
+#kinds label { position: relative; }
+#kinds input { position: absolute; opacity: 0; }
+#kinds span { display: block; padding: 5px 12px; border-radius: 8px; background: var(--fill); cursor: pointer; }
+#kinds input:checked + span { background: var(--accent); color: #fff; }
+#kinds input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+#who { margin-bottom: 10px; }
+#owner { width: 100%; box-sizing: border-box; }
+#weekList b { text-align: right; }
+#why { margin-bottom: 14px; }
+#graphs { margin-bottom: 8px; }
+#graphs summary { margin-bottom: 10px; cursor: pointer; }
+
 @media (max-width: 700px) {
   aside { position: sticky; top: 0; z-index: 2; width: auto; inset: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; background: color-mix(in srgb, var(--side) 82%, transparent); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-right: 0; border-bottom: .5px solid var(--line); }
   .brand { margin-right: auto; }

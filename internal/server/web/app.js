@@ -18,7 +18,8 @@ const svg = (tag, attrs, text) => {
 const num = (v, digits = 1) => v.toLocaleString(t().locale, { maximumFractionDigits: digits });
 const bytes = b => b >= 1e9 ? [num(b / 1e9), 'GB'] : [num(b / 1e6, 0), 'MB'];
 const size = b => bytes(b).join(' ');
-const label = d => d.name || (d.thisHost ? t().thisHost : d.ip || `${t().unnamed} …${d.mac.slice(-5)}`);
+const label = d => d.name || (d.owner ? `${d.owner}: ${t()[`kind_${d.kind || 'other'}`].toLowerCase()}` : d.thisHost ? t().thisHost
+  : d.kind ? t()[`kind_${d.kind}`] : d.ip || `${t().unnamed} …${d.mac.slice(-5)}`);
 
 // Speed thresholds in Mbit/s for the one-sentence summary.
 function headline() {
@@ -35,11 +36,12 @@ function headline() {
 const GLYPHS = {
   computer: 'M3.5 4h11v8h-11zM1.5 14.5h15',
   phone: 'M5.5 2.5h7v13h-7zM8 13.5h2',
+  tv: 'M2.5 4h13v8.5h-13zM6 15.5h6M9 12.5v3',
   other: 'M2.5 7a10 10 0 0 1 13 0M5 10a6 6 0 0 1 8 0M9 13.5v.1',
 };
 function glyph(d) {
   const node = svg('svg', { viewBox: '0 0 18 18', class: 'glyph', 'aria-hidden': 'true' });
-  node.append(svg('path', { d: GLYPHS[d.thisHost ? 'computer' : d.private ? 'phone' : 'other'] }));
+  node.append(svg('path', { d: GLYPHS[d.kind || (d.thisHost ? 'computer' : d.private ? 'phone' : 'other')] }));
   return node;
 }
 
@@ -50,12 +52,12 @@ function device(d) {
     meta.push(t().blocked);
   } else if (d.online) {
     const q = d.link >= 100 ? t().good : d.link >= 40 ? t().fair : t().weak;
-    meta.push(`${q}, ${num(d.link, 0)} Mbit`);
+    meta.push(detailed ? `${q}, ${num(d.link, 0)} Mbit` : q);
   } else {
     meta.push(t().seen(new Date(d.lastSeen * 1000).toLocaleString(t().locale, { day: 'numeric', month: '2-digit', hour: '2-digit', minute: '2-digit' })));
   }
   if (d.thisHost && d.name) meta.push(t().thisHost);
-  if (d.private && !d.thisHost) meta.push(t().private);
+  if (detailed && d.private && !d.thisHost) meta.push(t().private);
   if (d.via) meta.push(t().viaRepeater);
 
   const button = el('button', { className: 'device', type: 'button' }, glyph(d), el('b', { textContent: label(d) }));
@@ -63,7 +65,7 @@ function device(d) {
   if (d.online) {
     const fill = el('i');
     fill.style.width = `${Math.round(d.share * 100)}%`;
-    button.append(el('span', { className: 'state', textContent: `${state_}, ${num(d.share * 100, 0)}%` }),
+    button.append(el('span', { className: 'state', textContent: detailed ? `${state_}, ${num(d.share * 100, 0)}%` : state_ }),
       el('span', { className: 'bar' }, fill));
   }
   button.append(el('span', { className: 'meta', textContent: meta.join(', ') }));
@@ -168,8 +170,14 @@ hover($('days'), $('daysTip'), at => {
   return v ? { x: xs[i], text: `${v.day}\n${t().dl}: ${size(v.down)}\n${t().ul}: ${size(v.up)}` } : null;
 });
 
-const current = () => ['devices', 'map', 'link', 'why', 'history', 'alerts'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
-addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
+// Some addresses are a part of a page: the map of devices, the check of why.
+const PAGES = { devices: 'devices', map: 'devices', link: 'link', why: 'link', history: 'history', alerts: 'alerts' };
+const current = () => PAGES[location.hash.slice(1)] ?? 'overview';
+function arrive() {
+  scrollTo(0, 0);
+  if (location.hash === '#why') $('why').scrollIntoView();
+}
+addEventListener('hashchange', () => { render(); arrive(); });
 
 function render() {
   document.documentElement.lang = lang;
@@ -180,6 +188,11 @@ function render() {
   for (const s of document.querySelectorAll('[data-view]')) s.hidden = s.dataset.view !== view;
   for (const a of document.querySelectorAll('#nav a')) a.toggleAttribute('aria-current', false);
   document.querySelector(`#nav a[href="#${view}"]`).setAttribute('aria-current', 'page');
+  const asMap = location.hash === '#map';
+  $('asList').hidden = asMap;
+  $('asMap').hidden = !asMap;
+  for (const a of document.querySelectorAll('.segments a')) a.toggleAttribute('aria-current', a.hash === (asMap ? '#map' : '#devices'));
+  drawMode();
   // The Mac app's menu bar speaks the same language as the panel.
   window.webkit?.messageHandlers.lang.postMessage(lang);
   if (sentLang !== lang) { sentLang = lang; send('PUT', '/api/language', { language: lang }); }
@@ -190,6 +203,13 @@ function render() {
   $('alert').textContent = error;
   $('demo').hidden = !state.demo;
   $('demo').textContent = t().demo;
+
+  drawStatus();
+  drawPeople();
+  drawNaming();
+  drawReport();
+  $('title24').textContent = state.groups['2.4GHz'] || (detailed ? '2.4 GHz' : t().farNet);
+  $('title5').textContent = state.groups['5GHz'] || (detailed ? '5 GHz' : t().fastNet);
 
   const s = state.live.at(-1);
   $('headline').textContent = headline();
@@ -204,7 +224,7 @@ function render() {
   fill($('top'), online.slice(0, 3));
   fill($('band24'), slow);
   fill($('band5'), fast);
-  $('crowd').textContent = slow.length >= 5 && slow.length >= 3 * fast.length ? t().crowd(slow.length, fast.length) : '';
+  $('crowd').textContent = slow.length >= 5 && slow.length >= 3 * fast.length ? plain(t().crowd(slow.length, fast.length)) : '';
 
   const blocked = state.devices.filter(d => d.blocked);
   $('blockedBox').hidden = !blocked.length;
@@ -217,7 +237,7 @@ function render() {
   fill($('offline'), offline);
 
   if (view === 'overview') drawLive();
-  if (view === 'map') drawMap();
+  if (view === 'devices' && asMap) drawMap();
   if (view === 'link') drawLink();
   if (view !== 'history') return;
   drawDays();
@@ -263,16 +283,22 @@ function renderEvents() {
 }
 
 let opened = null;
-function openDevice(mac) {
+function openDevice(mac, naming = false) {
   const d = state.devices.find(d => d.mac === mac);
   if (!d) return;
   opened = d;
+  $('who').hidden = false;
   $('nameLabel').textContent = t().renameLabel;
   $('name').value = d.name;
-  $('mac').textContent = d.mac;
-  $('block').hidden = !state.canBlock || d.thisHost;
+  $('owner').value = d.owner;
+  for (const r of document.querySelectorAll('[name=kind]')) r.checked = r.value === d.kind;
+  $('owners').replaceChildren(...[...new Set(state.devices.map(x => x.owner).filter(Boolean))].map(value => el('option', { value })));
+  $('identify').textContent = naming ? t().identify(d.ip || d.mac) : '';
+  $('mac').textContent = [d.ip, d.mac].filter(Boolean).join(' · ');
+  $('block').hidden = naming || !state.canBlock || d.thisHost;
   $('block').textContent = d.blocked ? t().unblock : t().block;
-  $('blockHint').textContent = d.thisHost ? t().noBlockSelf : d.private ? t().randomHint : '';
+  $('blockHint').textContent = !naming && d.thisHost ? t().noBlockSelf : !naming && d.private ? t().randomHint : '';
+  $('skip').hidden = !naming;
   $('rename').returnValue = '';
   $('rename').showModal();
 }
@@ -280,6 +306,8 @@ function openDevice(mac) {
 function openGroup(key) {
   opened = { group: key };
   $('nameLabel').textContent = t().groupName;
+  $('who').hidden = true;
+  $('skip').hidden = true;
   $('name').value = state.groups[key] ?? '';
   $('mac').textContent = '';
   $('block').hidden = true;
@@ -320,17 +348,30 @@ $('block').addEventListener('click', () => $('rename').close('block'));
 $('rename').addEventListener('close', async () => {
   const action = $('rename').returnValue, d = opened;
   if (action === 'block') return toggleBlock(d);
-  if (action !== 'save') return;
+  if (action === 'skip') return nextToName();
+  if (action !== 'save') { queue = []; return; }
   const name = $('name').value.trim();
   if (d.group) {
     if (await send('PUT', `/api/groups/${d.group}`, { name })) lost = true;
     else state.groups[d.group] = name;
     return render();
   }
-  if (await send('PUT', `/api/devices/${d.mac}`, { name })) lost = true;
-  else { const now = state.devices.find(x => x.mac === d.mac); if (now) now.name = name; }
+  const said = { name, owner: $('owner').value.trim(), kind: document.querySelector('[name=kind]:checked')?.value ?? '' };
+  if (await send('PUT', `/api/devices/${d.mac}`, said)) lost = true;
+  else Object.assign(state.devices.find(x => x.mac === d.mac) ?? {}, said);
+  render();
+  nextToName();
+});
+$('skip').addEventListener('click', () => $('rename').close('skip'));
+$('startNaming').addEventListener('click', startNaming);
+$('details').addEventListener('click', () => {
+  detailed = !detailed;
+  localStorage.details = detailed ? '1' : '';
+  $('graphs').open = detailed;
+  drawnMap = shownEvents = '';
   render();
 });
+$('graphs').addEventListener('toggle', () => { if ($('graphs').open && current() === 'link') drawLink(); });
 
 async function loadTelegram() {
   const res = await fetch('/api/telegram').catch(() => null);
@@ -374,6 +415,10 @@ $('map').addEventListener('keydown', e => {
 });
 initWhy(render);
 initLink();
+$('graphs').open = detailed;
+arrive();
+loadReport();
+setInterval(loadReport, 60_000);
 loadDays();
 loadTelegram();
 setInterval(loadDays, 30_000);

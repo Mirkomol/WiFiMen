@@ -6,7 +6,7 @@ const HOPS = [['modem', 'down'], ['internet', 'up']];
 
 async function loadLink() {
   const res = await fetch('/api/link').catch(() => null);
-  if (res?.ok) { link = await res.json(); if (current() === 'link') drawLink(); }
+  if (res?.ok) { link = await res.json(); if (state) render(); }
 }
 
 // linkVerdict names the worse hop over the last five minutes.
@@ -50,9 +50,11 @@ function drawHops(id, key, unit, floor, top) {
 }
 
 function drawLink() {
-  $('linkVerdict').textContent = linkVerdict();
-  drawHops('delay', 'ms', 'ms', 20);
-  drawHops('loss', 'loss', '%', 10);
+  $('linkVerdict').textContent = plain(linkVerdict());
+  if ($('graphs').open) {
+    drawHops('delay', 'ms', 'ms', 20);
+    drawHops('loss', 'loss', '%', 10);
+  }
   $('delay').setAttribute('aria-label', t().delayTitle);
   $('loss').setAttribute('aria-label', t().lossTitle);
   drawScan();
@@ -69,7 +71,7 @@ function drawScan() {
     const bar = el('i');
     bar.style.width = `${Math.round(c.load / most * 100)}%`;
     return el('li', { className: 'row' }, el('b', { textContent: t().channel(c.channel) }), el('span', { className: 'bar' }, bar),
-      el('span', { className: 'note', textContent: c.channel === scan.best ? t().quietest : num(c.load) }));
+      el('span', { className: 'note', textContent: c.channel === scan.best ? t().quietest : detailed ? num(c.load) : t().busyChannel }));
   }));
   const near = scan.networks.filter(n => !n.ghz5), five = scan.networks.length - near.length;
   const lines = [t().heard(near.length, five)];

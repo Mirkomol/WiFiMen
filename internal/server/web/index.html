@@ -13,14 +13,13 @@
   <nav id="nav">
     <a href="#overview"><svg viewBox="0 0 20 20"><path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/></svg><span data-t="overview"></span></a>
     <a href="#devices"><svg viewBox="0 0 20 20"><rect x="2.5" y="4" width="11" height="8.5" rx="1.5"/><path d="M1.5 15.5h12M15 7.5h2.5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H15a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z"/></svg><span data-t="devices"></span></a>
-    <a href="#map"><svg viewBox="0 0 20 20"><circle cx="10" cy="4.5" r="2"/><circle cx="4" cy="15.5" r="2"/><circle cx="16" cy="15.5" r="2"/><path d="M10 6.5V11M4 13.5c0-3 12-3 12 0"/></svg><span data-t="map"></span></a>
     <a href="#link"><svg viewBox="0 0 20 20"><path d="M2.5 8a11 11 0 0 1 15 0M5.5 11.5a6.5 6.5 0 0 1 9 0M10 15.5v.1"/></svg><span data-t="link"></span></a>
-    <a href="#why"><svg viewBox="0 0 20 20"><path d="M2.5 11h3l2-6 4 11 2-5h4"/></svg><span data-t="whyShort"></span></a>
     <a href="#history"><svg viewBox="0 0 20 20"><path d="M4 16.5v-6M8 16.5v-12M12 16.5v-8M16 16.5v-10"/></svg><span data-t="historyShort"></span></a>
     <a href="#alerts"><svg viewBox="0 0 20 20"><path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13zM8.5 17.5h3"/></svg><span data-t="alerts"></span></a>
   </nav>
   <div class="foot">
     <span id="demo" class="badge" hidden></span>
+    <button type="button" id="details"></button>
     <div id="langs" role="group" aria-label="Language">
       <button data-lang="uz">Öz</button><button data-lang="ru">Ру</button><button data-lang="en">En</button>
     </div>
@@ -32,7 +31,11 @@
   <ul id="events" aria-live="polite"></ul>
 
   <section data-view="overview">
-    <h1 id="headline" aria-live="polite"></h1>
+    <div id="status" class="card status wait" role="status">
+      <h1 id="statusTitle"></h1>
+      <p id="statusAdvice"></p>
+    </div>
+    <p class="note" id="headline"></p>
     <dl class="speeds">
       <div class="card down"><dt data-t="down"></dt><dd><span id="down">0</span> <small>Mbit/s</small></dd></div>
       <div class="card up"><dt data-t="up"></dt><dd><span id="up">0</span> <small>Mbit/s</small></dd></div>
@@ -43,6 +46,11 @@
       <svg id="live" role="img"></svg>
       <div class="tip" id="liveTip" hidden></div>
     </figure>
+    <h2 data-t="whoHome"></h2>
+    <div class="card">
+      <ul id="people"></ul>
+      <p class="empty" id="peopleHint" data-t="peopleHint"></p>
+    </div>
     <h2 data-t="busiest"></h2>
     <div class="card"><ul id="top"></ul></div>
     <h2 data-t="speedTitle"></h2>
@@ -56,26 +64,40 @@
 
   <section data-view="devices" hidden>
     <h1 data-t="devices"></h1>
+    <nav class="segments"><a href="#devices" data-t="asList"></a><a href="#map" data-t="map"></a></nav>
+    <div class="card naming" id="naming" hidden><span id="namingText"></span><button type="button" class="primary" id="startNaming" data-t="startNaming"></button></div>
+    <div id="asList">
     <p class="note" id="crowd"></p>
     <div class="lanes">
-      <div><h2>2.4 GHz <small data-t="band24"></small></h2><div class="card"><ul id="band24"></ul></div></div>
-      <div><h2>5 GHz <small data-t="band5"></small></h2><div class="card"><ul id="band5"></ul></div></div>
+      <div><h2><span id="title24"></span> <small data-t="band24"></small></h2><div class="card"><ul id="band24"></ul></div></div>
+      <div><h2><span id="title5"></span> <small data-t="band5"></small></h2><div class="card"><ul id="band5"></ul></div></div>
     </div>
     <p class="note" data-t="shareNote"></p>
     <div id="blockedBox" hidden><h2 data-t="blockedTitle"></h2><div class="card"><ul id="blocked"></ul></div></div>
     <details id="offlineBox"><summary id="offlineTitle"></summary><div class="card"><ul id="offline"></ul></div></details>
-  </section>
-
-  <section data-view="map" hidden>
-    <h1 data-t="map"></h1>
+    </div>
+    <div id="asMap" hidden>
     <p class="note" id="mapNote"></p>
     <div class="card mapwrap"><svg id="map" role="group"></svg></div>
     <p class="note legend"><i class="b5"></i>5 GHz <i class="b24"></i>2.4 GHz <span data-t="mapHint"></span></p>
-  </section>
+    </div>
+</section>
 
   <section data-view="link" hidden>
     <h1 data-t="link"></h1>
     <p class="card verdictline" id="linkVerdict" role="status"></p>
+    <div id="why">
+    <h2 id="whyTitle"></h2>
+    <p class="note" id="whyIntro"></p>
+    <form id="whyForm" class="card">
+      <label class="row"><span id="planLabel"></span><input id="plan" type="number" min="0" max="10000" step="1" inputmode="numeric"></label>
+      <label class="row"><span id="speedLabel"></span><input id="speed" type="checkbox" role="switch"></label>
+      <div class="row"><span class="note" id="whyStatus" role="status"></span><button type="submit" id="check" class="primary"></button></div>
+    </form>
+    <p id="verdict" class="card" hidden></p>
+    <ul id="findings" class="card" hidden></ul>
+    </div>
+    <details id="graphs"><summary data-t="graphs"></summary>
     <p class="note legend hops"><i class="a"></i><span data-t="toModem"></span><i class="b"></i><span data-t="toInternet"></span></p>
     <figure class="card chart">
       <figcaption data-t="delayTitle"></figcaption>
@@ -87,6 +109,7 @@
       <svg id="loss" role="img"></svg>
       <div class="tip" id="lossTip" hidden></div>
     </figure>
+    </details>
     <h2 data-t="channels"></h2>
     <div class="card scanbox">
       <p class="note" data-t="channelsHint"></p>
@@ -96,20 +119,13 @@
     </div>
   </section>
 
-  <section data-view="why" hidden>
-    <h1 id="whyTitle"></h1>
-    <p class="note" id="whyIntro"></p>
-    <form id="whyForm" class="card">
-      <label class="row"><span id="planLabel"></span><input id="plan" type="number" min="0" max="10000" step="1" inputmode="numeric"></label>
-      <label class="row"><span id="speedLabel"></span><input id="speed" type="checkbox" role="switch"></label>
-      <div class="row"><span class="note" id="whyStatus" role="status"></span><button type="submit" id="check" class="primary"></button></div>
-    </form>
-    <p id="verdict" class="card" hidden></p>
-    <ul id="findings" class="card" hidden></ul>
-  </section>
-
   <section data-view="history" hidden>
     <h1 data-t="history"></h1>
+    <div id="week" hidden>
+      <h2 data-t="weekTitle"></h2>
+      <div class="card"><ul id="weekList"></ul></div>
+      <p class="note" id="weekNote"></p>
+    </div>
     <figure class="card chart">
       <figcaption data-t="historyCaption"></figcaption>
       <svg id="days" role="img"></svg>
@@ -138,6 +154,18 @@
 </main>
 <dialog id="rename">
   <form method="dialog">
+    <div id="who">
+      <p class="note" id="identify"></p>
+      <fieldset id="kinds"><legend data-t="kindLabel"></legend>
+        <label><input type="radio" name="kind" value="phone"><span data-t="kind_phone"></span></label>
+        <label><input type="radio" name="kind" value="computer"><span data-t="kind_computer"></span></label>
+        <label><input type="radio" name="kind" value="tv"><span data-t="kind_tv"></span></label>
+        <label><input type="radio" name="kind" value="other"><span data-t="kind_other"></span></label>
+      </fieldset>
+      <label for="owner" data-t="ownerLabel"></label>
+      <input id="owner" maxlength="30" list="owners" autocomplete="off">
+      <datalist id="owners"></datalist>
+    </div>
     <label for="name" id="nameLabel"></label>
     <input id="name" maxlength="40" autocomplete="off">
     <p class="note" id="mac"></p>
@@ -145,6 +173,7 @@
     <div class="actions">
       <button type="button" id="block" class="danger"></button>
       <button value="cancel" data-t="cancel"></button>
+      <button type="button" id="skip" data-t="skip" hidden></button>
       <button value="save" class="primary" data-t="save"></button>
     </div>
   </form>
@@ -162,6 +191,7 @@
 <script src="why.js"></script>
 <script src="map.js"></script>
 <script src="link.js"></script>
+<script src="home.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

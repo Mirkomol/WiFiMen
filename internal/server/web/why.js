@@ -150,7 +150,7 @@ function renderWhy(lang, name) {
   byId('check').disabled = checking;
   byId('whyStatus').textContent = checking ? ui.running : checkFailed ? ui.failed : report ? ui.at(new Date(report.at).toLocaleTimeString(I18N[lang].locale)) : '';
 
-  const words = f => w.codes[f.code](f.params ?? {}, f.params?.mac ? name(f.params.mac) : '');
+  const words = f => w.codes[f.code](f.params ?? {}, f.params?.mac ? name(f.params.mac) : '').map(plain);
   byId('verdict').hidden = !report || checking;
   byId('findings').hidden = !report || checking;
   if (!report || checking) return;

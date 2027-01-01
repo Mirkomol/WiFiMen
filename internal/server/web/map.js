@@ -8,6 +8,7 @@ const picture = (kind, x, y, size = 96) =>
   svg('image', { href: `img/${kind}.png`, x: x - size / 2, y: y - size * .735, width: size, height: size });
 
 function kindOf(d) {
+  if (d.kind) return d.kind;
   const name = d.name.toLowerCase();
   if (/tv|televi|телев|телик/.test(name)) return 'tv';
   if (/repeat|extender|kengayt|репит|_plus|_ext| ext/.test(name)) return 'repeater';
@@ -80,7 +81,7 @@ function drawMap() {
       const node = svg('g', { class: 'node device', tabindex: 0, role: 'button', 'data-mac': d.mac, 'aria-label': `${name}, ${g.title}` });
       node.append(svg('rect', { x: dx - CELL / 2 + 4, y: dy - 40, width: CELL - 8, height: 74, rx: 12, class: 'hit' }),
         picture(kindOf(d), dx, dy), text(dx, dy + 24, name.length > 17 ? `${name.slice(0, 16)}…` : name, 'label'),
-        svg('title', {}, `${name}\n${d.ip || d.mac}\n${num(d.link, 0)} Mbit`));
+        svg('title', {}, `${name}\n${d.ip || d.mac}\n${detailed ? `${num(d.link, 0)} Mbit` : ''}`));
       nodes.push(node);
     });
     x += g.width + GAP;

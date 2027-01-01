@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -39,10 +40,20 @@ func Open(path string) (*Store, error) {
 		CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
 			kind TEXT NOT NULL, mac TEXT NOT NULL, minutes INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
 		CREATE TABLE IF NOT EXISTS groups(key TEXT PRIMARY KEY, name TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS quality(hour INTEGER PRIMARY KEY, samples INTEGER NOT NULL,
+			near INTEGER NOT NULL, far INTEGER NOT NULL);
 		CREATE TABLE IF NOT EXISTS days(day TEXT PRIMARY KEY, down INTEGER NOT NULL, up INTEGER NOT NULL);`)
 	if err != nil {
 		db.Close()
 		return nil, err
+	}
+	// Columns added after the first release.
+	for _, column := range []string{"kind", "owner"} {
+		_, err := db.Exec(`ALTER TABLE devices ADD COLUMN ` + column + ` TEXT NOT NULL DEFAULT ''`)
+		if err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			db.Close()
+			return nil, err
+		}
 	}
 	return &Store{db}, nil
 }
@@ -86,6 +97,8 @@ func (s *Store) Days(now time.Time, n int) ([]Day, error) {
 type Device struct {
 	MAC       string
 	Name      string
+	Kind      string // phone, computer, tv, other or unset
+	Owner     string
 	FirstSeen time.Time
 	LastSeen  time.Time
 }
@@ -103,9 +116,10 @@ func (s *Store) Seen(mac string, t time.Time) (bool, error) {
 	return false, err
 }
 
-// Rename sets the name of a known device and reports whether it exists.
-func (s *Store) Rename(mac, name string) (bool, error) {
-	res, err := s.db.Exec(`UPDATE devices SET name = ? WHERE mac = ?`, name, mac)
+// Describe sets what the user says about a known device and reports whether it
+// exists.
+func (s *Store) Describe(mac, name, kind, owner string) (bool, error) {
+	res, err := s.db.Exec(`UPDATE devices SET name = ?, kind = ?, owner = ? WHERE mac = ?`, name, kind, owner, mac)
 	if err != nil {
 		return false, err
 	}
@@ -115,7 +129,7 @@ func (s *Store) Rename(mac, name string) (bool, error) {
 
 // Devices returns every known device, most recently seen first.
 func (s *Store) Devices() ([]Device, error) {
-	rows, err := s.db.Query(`SELECT mac, name, first_seen, last_seen FROM devices ORDER BY last_seen DESC, mac`)
+	rows, err := s.db.Query(`SELECT mac, name, kind, owner, first_seen, last_seen FROM devices ORDER BY last_seen DESC, mac`)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +138,7 @@ func (s *Store) Devices() ([]Device, error) {
 	for rows.Next() {
 		var d Device
 		var first, last int64
-		if err := rows.Scan(&d.MAC, &d.Name, &first, &last); err != nil {
+		if err := rows.Scan(&d.MAC, &d.Name, &d.Kind, &d.Owner, &first, &last); err != nil {
 			return nil, err
 		}
 		d.FirstSeen, d.LastSeen = time.Unix(first, 0), time.Unix(last, 0)
@@ -148,12 +162,12 @@ type Event struct {
 	Minutes int    `json:"minutes,omitempty"`
 }
 
-// AddEvent stores e and keeps only the newest hundred.
+// AddEvent stores e and keeps the newest five hundred.
 func (s *Store) AddEvent(e Event) error {
 	if _, err := s.db.Exec(`INSERT INTO events(at, kind, mac, minutes) VALUES(?, ?, ?, ?)`, e.At, e.Kind, e.MAC, e.Minutes); err != nil {
 		return err
 	}
-	_, err := s.db.Exec(`DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - 100`)
+	_, err := s.db.Exec(`DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - 500`)
 	return err
 }
 

@@ -27,6 +27,9 @@ type Sample struct {
 type Device struct {
 	MAC      string      `json:"mac"`
 	Name     string      `json:"name"`
+	Kind     string      `json:"kind"`
+	Owner    string      `json:"owner"`
+	Since    int64       `json:"since"` // arrived at, 0 if unknown
 	IP       string      `json:"ip"`
 	Via      string      `json:"via,omitempty"` // repeater it connects through
 	Online   bool        `json:"online"`
@@ -83,6 +86,7 @@ type Collector struct {
 	seenAs  []string          // this computer's MACs as the modem sees them
 	ips     map[string]string // MAC to local IP
 	relayed bool              // a repeater rewrites them
+	home    arrivals
 	// baseline is set once known devices exist, so a first run stays quiet.
 	baseline bool
 
@@ -188,7 +192,12 @@ func (c *Collector) poll(ctx context.Context, readClients bool) error {
 	usages := monitor.Usages(c.clients, clients)
 	gap := now.Sub(c.clientsAt).Seconds()
 	c.clients, c.clientsAt = clients, now
+	macs := make([]string, len(clients))
+	for i, cl := range clients {
+		macs[i] = cl.MAC
+	}
 	c.mu.Lock()
+	c.home.note(macs, now)
 	c.usages, c.gap = usages, gap
 	c.mu.Unlock()
 	return nil
@@ -256,7 +265,7 @@ func (c *Collector) Snapshot() (Snapshot, error) {
 	}
 	for _, d := range known {
 		out := Device{
-			MAC: d.MAC, IP: c.ips[d.MAC], Name: d.Name, LastSeen: d.LastSeen.Unix(),
+			MAC: d.MAC, IP: c.ips[d.MAC], Name: d.Name, Kind: d.Kind, Owner: d.Owner, Since: c.home.joined[d.MAC], LastSeen: d.LastSeen.Unix(),
 			Private: privateMAC(d.MAC), ThisHost: c.isHost(d.MAC), Blocked: slices.Contains(c.blocked, d.MAC),
 		}
 		if u, ok := online[d.MAC]; ok && !out.Blocked {

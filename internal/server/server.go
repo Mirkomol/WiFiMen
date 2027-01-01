@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +62,10 @@ func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.T
 		found, err := scanner.Scan(r.Context())
 		reply(w, found, err)
 	})
+	mux.HandleFunc("GET /api/report", func(w http.ResponseWriter, r *http.Request) {
+		week, err := s.Report(time.Now())
+		reply(w, week, err)
+	})
 	mux.HandleFunc("GET /api/days", func(w http.ResponseWriter, r *http.Request) {
 		days, err := s.Days(time.Now(), 30)
 		reply(w, days, err)
@@ -98,7 +103,9 @@ func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.T
 	})
 	mux.HandleFunc("PUT /api/devices/{mac}", func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
-			Name string `json:"name"`
+			Name  string `json:"name"`
+			Kind  string `json:"kind"`
+			Owner string `json:"owner"`
 		}
 		mac := r.PathValue("mac")
 		if !macPattern.MatchString(mac) || !readJSON(w, r, &body) {
@@ -106,11 +113,13 @@ func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.T
 			return
 		}
 		name := strings.TrimSpace(body.Name)
-		if utf8.RuneCountInString(name) > 40 {
-			http.Error(w, "name too long", http.StatusBadRequest)
+		owner := strings.TrimSpace(body.Owner)
+		if utf8.RuneCountInString(name) > 40 || utf8.RuneCountInString(owner) > 30 ||
+			!slices.Contains([]string{"", "phone", "computer", "tv", "other"}, body.Kind) {
+			http.Error(w, "bad device", http.StatusBadRequest)
 			return
 		}
-		found, err := s.Rename(mac, name)
+		found, err := s.Describe(mac, name, body.Kind, owner)
 		switch {
 		case err != nil:
 			reply(w, nil, err)

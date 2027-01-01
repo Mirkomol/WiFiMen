@@ -45,7 +45,7 @@ func TestPollBuildsSnapshot(t *testing.T) {
 	if len(s.Devices) != 1 || !s.Devices[0].Online || !s.Devices[0].Private || s.Devices[0].Share != 1 {
 		t.Errorf("devices=%+v", s.Devices)
 	}
-	if ok, _ := st.Rename("0a:00:00:00:00:01", "Phone"); !ok {
+	if ok, _ := st.Describe("0a:00:00:00:00:01", "Phone", "", ""); !ok {
 		t.Error("rename failed")
 	}
 }

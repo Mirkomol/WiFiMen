@@ -21,6 +21,9 @@ const (
 // Monitor keeps a short history of the connection's delay and loss. It is held
 // in memory only.
 type Monitor struct {
+	// Record, if set, receives each sample to keep for longer.
+	Record func(Sample)
+
 	mu      sync.Mutex
 	samples []Sample
 }
@@ -39,6 +42,9 @@ func (m *Monitor) Run(ctx context.Context, p Prober, gateway string) {
 			return
 		}
 		m.add(s)
+		if m.Record != nil {
+			m.Record(s)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -61,4 +67,11 @@ func (m *Monitor) Samples() []Sample {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return append([]Sample{}, m.samples...)
+}
+
+// Trouble says where a sample went wrong: near is between this computer and
+// the modem, far is beyond it.
+func (s Sample) Trouble() (near, far bool) {
+	near = s.Modem.Loss > 2 || s.Modem.Ms > 30
+	return near, !near && (s.Internet.Loss > 2 || s.Internet.Ms > 150)
 }

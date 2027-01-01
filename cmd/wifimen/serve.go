@@ -96,7 +96,12 @@ func serve(host, listen string, useDemo, withParent bool, interval time.Duration
 	if !useDemo {
 		go c.WatchInternet(ctx, collector.Reachable)
 	}
-	link := &probe.Monitor{}
+	link := &probe.Monitor{Record: func(s probe.Sample) {
+		near, far := s.Trouble()
+		if err := st.AddQuality(time.Unix(s.At, 0), near, far); err != nil {
+			log.Print("store: ", err)
+		}
+	}}
 	go link.Run(ctx, prober, gateway)
 	srv := &http.Server{Handler: server.New(c, st, diagnose.Runner{Probe: prober, Modem: modem, Gateway: gateway}, tg, link), ReadHeaderTimeout: 5 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}

@@ -17,6 +17,14 @@ bin/wifimen serve    # web panel at http://127.0.0.1:8090
 bin/wifimen status   # current speed and connected devices, in the terminal
 ```
 
+## Plain by default
+
+The overview opens with one sentence on how things are and what to do about it.
+Give devices a kind and an owner (the panel walks you through the unnamed ones)
+to see who is home. The history page sums up the week: data used, outages and
+when the connection was weak, counting only the time WiFiMen was running.
+Figures such as ms and dBm are behind the **Details** button.
+
 ## Mac app
 
 A native window with the same panel, live speed in the menu bar, and an option
