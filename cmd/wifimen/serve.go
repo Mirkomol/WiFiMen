@@ -96,7 +96,9 @@ func serve(host, listen string, useDemo, withParent bool, interval time.Duration
 	if !useDemo {
 		go c.WatchInternet(ctx, collector.Reachable)
 	}
-	srv := &http.Server{Handler: server.New(c, st, diagnose.Runner{Probe: prober, Modem: modem, Gateway: gateway}, tg), ReadHeaderTimeout: 5 * time.Second,
+	link := &probe.Monitor{}
+	go link.Run(ctx, prober, gateway)
+	srv := &http.Server{Handler: server.New(c, st, diagnose.Runner{Probe: prober, Modem: modem, Gateway: gateway}, tg, link), ReadHeaderTimeout: 5 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	go func() {
 		<-ctx.Done()

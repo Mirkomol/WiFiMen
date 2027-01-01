@@ -21,6 +21,7 @@ import (
 	"github.com/Mirkomol/WiFiMen/internal/collector"
 	"github.com/Mirkomol/WiFiMen/internal/diagnose"
 	"github.com/Mirkomol/WiFiMen/internal/notify"
+	"github.com/Mirkomol/WiFiMen/internal/probe"
 	"github.com/Mirkomol/WiFiMen/internal/source"
 	"github.com/Mirkomol/WiFiMen/internal/store"
 )
@@ -33,7 +34,7 @@ var groupPattern = regexp.MustCompile(`^(2\.4GHz|5GHz|[0-9a-f]{2}:[0-9a-f]{2}:[0
 
 // New returns the handler. It answers only requests addressed to this
 // computer, which stops other web sites from reaching it through DNS rebinding.
-func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.Telegram) http.Handler {
+func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.Telegram, link *probe.Monitor) http.Handler {
 	var running sync.Mutex
 	files, err := fs.Sub(web, "web")
 	if err != nil {
@@ -45,6 +46,20 @@ func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.T
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		snap, err := c.Snapshot()
 		reply(w, snap, err)
+	})
+	mux.HandleFunc("GET /api/link", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, link.Samples(), nil)
+	})
+	var scanning sync.Mutex
+	mux.HandleFunc("GET /api/channels", func(w http.ResponseWriter, r *http.Request) {
+		scanner, ok := d.Probe.(probe.Scanner)
+		if !ok || !scanning.TryLock() {
+			fail(w, http.StatusConflict, "busy")
+			return
+		}
+		defer scanning.Unlock()
+		found, err := scanner.Scan(r.Context())
+		reply(w, found, err)
 	})
 	mux.HandleFunc("GET /api/days", func(w http.ResponseWriter, r *http.Request) {
 		days, err := s.Days(time.Now(), 30)

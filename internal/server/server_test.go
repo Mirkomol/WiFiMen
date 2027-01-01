@@ -23,7 +23,7 @@ func TestGuards(t *testing.T) {
 	defer st.Close()
 	st.Seen("02:00:00:00:00:01", time.Now())
 	h := New(&collector.Collector{Store: st}, st,
-		diagnose.Runner{Probe: probe.Demo{}, Modem: demo.New(), Gateway: "192.168.1.1"}, &notify.Telegram{Demo: true})
+		diagnose.Runner{Probe: probe.Demo{}, Modem: demo.New(), Gateway: "192.168.1.1"}, &notify.Telegram{Demo: true}, &probe.Monitor{})
 
 	for _, c := range []struct {
 		method, host, path, kind, body string

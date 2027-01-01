@@ -168,7 +168,7 @@ hover($('days'), $('daysTip'), at => {
   return v ? { x: xs[i], text: `${v.day}\n${t().dl}: ${size(v.down)}\n${t().ul}: ${size(v.up)}` } : null;
 });
 
-const current = () => ['devices', 'map', 'why', 'history', 'alerts'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+const current = () => ['devices', 'map', 'link', 'why', 'history', 'alerts'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 
 function render() {
@@ -218,6 +218,7 @@ function render() {
 
   if (view === 'overview') drawLive();
   if (view === 'map') drawMap();
+  if (view === 'link') drawLink();
   if (view !== 'history') return;
   drawDays();
   if (!days.length) $('days').append(svg('text', { x: '50%', y: '50%', 'text-anchor': 'middle' }, t().noHistory));
@@ -372,6 +373,7 @@ $('map').addEventListener('keydown', e => {
   if ((e.key === 'Enter' || e.key === ' ') && (mac || group)) { e.preventDefault(); mac ? openDevice(mac) : openGroup(group); }
 });
 initWhy(render);
+initLink();
 loadDays();
 loadTelegram();
 setInterval(loadDays, 30_000);

@@ -1,6 +1,10 @@
 'use strict';
 const I18N = {
   uz: {
+    link: 'Aloqa', toModem: 'Bu Mac → modem', toInternet: 'Bu Mac → internet', delayTitle: 'Kechikish (kam bölgani yaxshi)', lossTitle: 'Yöqolgan paketlar', now: 'hozir', minutesAgo: m => `${m} daq oldin`, noAnswer: 'javob yöq',
+    linkWait: 'Ölchanyapti, yarim daqiqa kuting…', linkNear: (ms, loss) => `Muammo uy ichida: modemgacha örtacha ${ms} ms, yöqotish ${loss}%. Wi-Fi signali yoki kengaytirgichni tekshiring.`, linkFar: (ms, loss) => `Uy ichi joyida, muammo modemdan narida: internetgacha ${ms} ms, yöqotish ${loss}%.`, linkGood: (m, i) => `Aloqa barqaror: modemgacha ${m} ms, internetgacha ${i} ms.`,
+    channels: 'Kanal tahlili', channelsHint: 'Atrofdagi 2.4 GHz tarmoqlar qaysi kanalni band qilganini körsatadi. Bir necha soniya oladi.', scanRun: 'Atrofni tekshirish', scanning: 'Tekshirilyapti…', scanFailed: 'Tarmoqlarni öqib bölmadi. Wi-Fi yoqilganini tekshiring.', channel: c => `${c}-kanal`, quietest: 'eng böshi',
+    heard: (a, b) => `Eshitilgan tarmoqlar: 2.4 GHz’da ${a} ta, 5 GHz’da ${b} ta.`, yourChannel: c => `Bu Mac hozir ${c}-kanalda.`, openSeen: c => `Parolsiz tarmoq bor (kanal: ${c}). U sizniki bölsa, parol qöying.`, scanNote: 'macOS tarmoq nomlarini yashiradi, shuning uchun röyxatga öz kengaytirgichlaringiz ham kirgan bölishi mumkin.',
     groupName: 'Tarmoq yoki kengaytirgich nomi',
     speedTitle: 'Tezlik testi', speedHint: 'Brauzerda ochiladi. Test paytida internet vaqtincha band böladi.',
     map: 'Xarita', modem: 'Modem', repeater: 'Kengaytirgich', viaRepeater: 'kengaytirgich orqali', mapHint: 'Chiziqdagi harakat qurilma faolligini körsatadi. Batafsil uchun qurilmani bosing.', repeaterNote: 'Kengaytirgich qurilmalar manzilidan aniqlandi, bu taxmin.', noRepeater: 'Hozir kengaytirgich orqali ulangan qurilma sezilmadi.',
@@ -35,6 +39,10 @@ const I18N = {
     noHistory: 'Tarix hali yig‘ilmagan.', locale: 'uz-Latn-UZ',
   },
   ru: {
+    link: 'Связь', toModem: 'Этот Mac → модем', toInternet: 'Этот Mac → интернет', delayTitle: 'Задержка (чем меньше, тем лучше)', lossTitle: 'Потерянные пакеты', now: 'сейчас', minutesAgo: m => `${m} мин назад`, noAnswer: 'нет ответа',
+    linkWait: 'Измеряем, подождите полминуты…', linkNear: (ms, loss) => `Проблема внутри дома: до модема в среднем ${ms} мс, потери ${loss}%. Проверьте сигнал Wi-Fi или репитер.`, linkFar: (ms, loss) => `Дома всё в порядке, проблема дальше модема: до интернета ${ms} мс, потери ${loss}%.`, linkGood: (m, i) => `Связь стабильна: до модема ${m} мс, до интернета ${i} мс.`,
+    channels: 'Анализ каналов', channelsHint: 'Показывает, какие каналы 2.4 GHz заняты соседними сетями. Займёт несколько секунд.', scanRun: 'Проверить эфир', scanning: 'Проверяем…', scanFailed: 'Не удалось прочитать сети. Проверьте, включён ли Wi-Fi.', channel: c => `Канал ${c}`, quietest: 'самый свободный',
+    heard: (a, b) => `Слышно сетей: ${a} на 2.4 GHz, ${b} на 5 GHz.`, yourChannel: c => `Этот Mac сейчас на канале ${c}.`, openSeen: c => `Есть сеть без пароля (канал ${c}). Если она ваша, задайте пароль.`, scanNote: 'macOS скрывает названия сетей, поэтому в списке могут быть и ваши репитеры.',
     groupName: 'Название сети или репитера',
     speedTitle: 'Тест скорости', speedHint: 'Откроется в браузере. Во время теста интернет временно загружен.',
     map: 'Карта', modem: 'Модем', repeater: 'Репитер', viaRepeater: 'через репитер', mapHint: 'Движение по линии показывает активность. Нажмите на устройство, чтобы узнать больше.', repeaterNote: 'Репитер определён по адресам устройств, это предположение.', noRepeater: 'Устройств за репитером сейчас не замечено.',
@@ -69,6 +77,10 @@ const I18N = {
     noHistory: 'История ещё не накоплена.', locale: 'ru-RU',
   },
   en: {
+    link: 'Connection', toModem: 'This Mac → modem', toInternet: 'This Mac → internet', delayTitle: 'Delay (lower is better)', lossTitle: 'Lost packets', now: 'now', minutesAgo: m => `${m} min ago`, noAnswer: 'no answer',
+    linkWait: 'Measuring, give it half a minute…', linkNear: (ms, loss) => `The trouble is at home: ${ms} ms to the modem on average, ${loss}% lost. Check the Wi-Fi signal or repeater.`, linkFar: (ms, loss) => `Home is fine, the trouble is past the modem: ${ms} ms to the internet, ${loss}% lost.`, linkGood: (m, i) => `Steady: ${m} ms to the modem, ${i} ms to the internet.`,
+    channels: 'Channel analysis', channelsHint: 'Shows which 2.4 GHz channels nearby networks are using. Takes a few seconds.', scanRun: 'Check the air', scanning: 'Checking…', scanFailed: 'Could not read networks. Check that Wi-Fi is on.', channel: c => `Channel ${c}`, quietest: 'quietest',
+    heard: (a, b) => `Networks heard: ${a} on 2.4 GHz, ${b} on 5 GHz.`, yourChannel: c => `This Mac is on channel ${c}.`, openSeen: c => `There is a network with no password (channel ${c}). If it is yours, set one.`, scanNote: 'macOS hides network names, so your own repeaters may be in this list.',
     groupName: 'Network or repeater name',
     speedTitle: 'Speed test', speedHint: 'Opens in your browser. The connection is busy while it runs.',
     map: 'Map', modem: 'Modem', repeater: 'Repeater', viaRepeater: 'through a repeater', mapHint: 'Moving lines show activity. Select a device for details.', repeaterNote: 'The repeater is inferred from device addresses, so treat it as a good guess.', noRepeater: 'No devices behind a repeater are noticed right now.',
