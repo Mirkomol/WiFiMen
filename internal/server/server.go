@@ -29,6 +29,7 @@ import (
 var web embed.FS
 
 var macPattern = regexp.MustCompile(`^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$`)
+var groupPattern = regexp.MustCompile(`^(2\.4GHz|5GHz|[0-9a-f]{2}:[0-9a-f]{2}:[0-9a-f]{2})$`)
 
 // New returns the handler. It answers only requests addressed to this
 // computer, which stops other web sites from reaching it through DNS rebinding.
@@ -180,6 +181,21 @@ func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.T
 			return
 		}
 		if err := s.Dismiss(id); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("PUT /api/groups/{key}", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Name string `json:"name"`
+		}
+		key := r.PathValue("key")
+		if !groupPattern.MatchString(key) || !readJSON(w, r, &body) || len([]rune(body.Name)) > 40 {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if err := s.NameGroup(key, strings.TrimSpace(body.Name)); err != nil {
 			reply(w, nil, err)
 			return
 		}

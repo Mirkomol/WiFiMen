@@ -52,6 +52,8 @@ type Snapshot struct {
 	CanBlock bool          `json:"canBlock"`
 	Events   []store.Event `json:"events"`
 	Relayed  bool          `json:"relayed"`
+	// Names of networks and repeaters, by band or repeater prefix.
+	Groups map[string]string `json:"groups"`
 }
 
 const (
@@ -234,8 +236,12 @@ func (c *Collector) Snapshot() (Snapshot, error) {
 	if err != nil {
 		return Snapshot{}, err
 	}
+	groups, err := c.Store.GroupNames()
+	if err != nil {
+		return Snapshot{}, err
+	}
 	_, canBlock := c.Modem.(source.Blocker)
-	s := Snapshot{CanBlock: canBlock, Events: events, Demo: c.Demo, Today: store.Day{Day: now.Format("2006-01-02")}, Devices: []Device{}}
+	s := Snapshot{Groups: groups, CanBlock: canBlock, Events: events, Demo: c.Demo, Today: store.Day{Day: now.Format("2006-01-02")}, Devices: []Device{}}
 	if len(days) > 0 {
 		s.Today = days[len(days)-1]
 	}

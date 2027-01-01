@@ -38,6 +38,7 @@ func Open(path string) (*Store, error) {
 		CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value REAL NOT NULL);
 		CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
 			kind TEXT NOT NULL, mac TEXT NOT NULL, minutes INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
+		CREATE TABLE IF NOT EXISTS groups(key TEXT PRIMARY KEY, name TEXT NOT NULL);
 		CREATE TABLE IF NOT EXISTS days(day TEXT PRIMARY KEY, down INTEGER NOT NULL, up INTEGER NOT NULL);`)
 	if err != nil {
 		db.Close()
@@ -211,5 +212,34 @@ func (s *Store) number(key string) (float64, error) {
 func (s *Store) setNumber(key string, v float64) error {
 	_, err := s.db.Exec(`INSERT INTO settings(key, value) VALUES(?, ?)
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, v)
+	return err
+}
+
+// GroupNames returns the names given to networks and repeaters.
+func (s *Store) GroupNames() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT key, name FROM groups`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var key, name string
+		if err := rows.Scan(&key, &name); err != nil {
+			return nil, err
+		}
+		out[key] = name
+	}
+	return out, rows.Err()
+}
+
+// NameGroup names a network or repeater; an empty name removes it.
+func (s *Store) NameGroup(key, name string) error {
+	if name == "" {
+		_, err := s.db.Exec(`DELETE FROM groups WHERE key = ?`, key)
+		return err
+	}
+	_, err := s.db.Exec(`INSERT INTO groups(key, name) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET name = excluded.name`, key, name)
 	return err
 }

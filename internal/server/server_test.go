@@ -33,6 +33,8 @@ func TestGuards(t *testing.T) {
 		{"PUT", "localhost", "/api/settings", "application/json", `{"plan":100}`, 204},
 		{"PUT", "localhost", "/api/devices/02:00:00:00:00:01/blocked", "text/plain", `{"blocked":true}`, 400},
 		{"PUT", "localhost", "/api/devices/02:00:00:00:00:01/blocked", "application/json", `{}`, 400},
+		{"PUT", "localhost", "/api/groups/2.4GHz", "application/json", `{"name":"Home"}`, 204},
+		{"PUT", "localhost", "/api/groups/other", "application/json", `{"name":"x"}`, 400},
 		{"PUT", "localhost", "/api/language", "application/json", `{"language":"ru"}`, 204},
 		{"POST", "localhost", "/api/telegram", "application/json", `{"token":"x"}`, 400},
 		{"PUT", "localhost", "/api/settings", "application/json", `{"plan":-1}`, 400},

@@ -148,6 +148,7 @@ dialog .note { margin-top: 8px; }
 #map .node { cursor: pointer; outline: none; }
 #map .hit { fill: var(--surface); }
 #map .node:hover .hit { fill: var(--fill); }
+#map .group:focus-visible text { text-decoration: underline; }
 #map .node:focus-visible .hit { stroke: var(--accent); stroke-width: 2; }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin: 0 4px 0 8px; }
 .legend i.b5 { background: #8e5cf7; margin-left: 0; } .legend i.b24 { background: #0a9d8f; }

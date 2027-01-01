@@ -1,6 +1,7 @@
 'use strict';
 const I18N = {
   uz: {
+    groupName: 'Tarmoq yoki kengaytirgich nomi',
     speedTitle: 'Tezlik testi', speedHint: 'Brauzerda ochiladi. Test paytida internet vaqtincha band böladi.',
     map: 'Xarita', modem: 'Modem', repeater: 'Kengaytirgich', viaRepeater: 'kengaytirgich orqali', mapHint: 'Chiziqdagi harakat qurilma faolligini körsatadi. Batafsil uchun qurilmani bosing.', repeaterNote: 'Kengaytirgich qurilmalar manzilidan aniqlandi, bu taxmin.', noRepeater: 'Hozir kengaytirgich orqali ulangan qurilma sezilmadi.',
     relayHint: 'Diqqat: bu Mac Wi-Fi kengaytirgich orqali ulangan. Kengaytirgichning özini bloklasangiz, Mac ham uziladi va blokni faqat modem panelidan (kabel bilan) ochasiz.',
@@ -34,6 +35,7 @@ const I18N = {
     noHistory: 'Tarix hali yig‘ilmagan.', locale: 'uz-Latn-UZ',
   },
   ru: {
+    groupName: 'Название сети или репитера',
     speedTitle: 'Тест скорости', speedHint: 'Откроется в браузере. Во время теста интернет временно загружен.',
     map: 'Карта', modem: 'Модем', repeater: 'Репитер', viaRepeater: 'через репитер', mapHint: 'Движение по линии показывает активность. Нажмите на устройство, чтобы узнать больше.', repeaterNote: 'Репитер определён по адресам устройств, это предположение.', noRepeater: 'Устройств за репитером сейчас не замечено.',
     relayHint: 'Внимание: этот Mac подключён через Wi-Fi репитер. Если заблокировать сам репитер, Mac тоже отключится, и снять блок можно будет только из панели модема (по кабелю).',
@@ -67,6 +69,7 @@ const I18N = {
     noHistory: 'История ещё не накоплена.', locale: 'ru-RU',
   },
   en: {
+    groupName: 'Network or repeater name',
     speedTitle: 'Speed test', speedHint: 'Opens in your browser. The connection is busy while it runs.',
     map: 'Map', modem: 'Modem', repeater: 'Repeater', viaRepeater: 'through a repeater', mapHint: 'Moving lines show activity. Select a device for details.', repeaterNote: 'The repeater is inferred from device addresses, so treat it as a good guess.', noRepeater: 'No devices behind a repeater are noticed right now.',
     relayHint: 'Careful: this Mac is connected through a Wi-Fi repeater. If you block the repeater itself, the Mac is cut off too and only the modem panel (over a cable) can undo it.',

@@ -266,11 +266,23 @@ function openDevice(mac) {
   const d = state.devices.find(d => d.mac === mac);
   if (!d) return;
   opened = d;
+  $('nameLabel').textContent = t().renameLabel;
   $('name').value = d.name;
   $('mac').textContent = d.mac;
   $('block').hidden = !state.canBlock || d.thisHost;
   $('block').textContent = d.blocked ? t().unblock : t().block;
   $('blockHint').textContent = d.thisHost ? t().noBlockSelf : d.private ? t().randomHint : '';
+  $('rename').returnValue = '';
+  $('rename').showModal();
+}
+
+function openGroup(key) {
+  opened = { group: key };
+  $('nameLabel').textContent = t().groupName;
+  $('name').value = state.groups[key] ?? '';
+  $('mac').textContent = '';
+  $('block').hidden = true;
+  $('blockHint').textContent = '';
   $('rename').returnValue = '';
   $('rename').showModal();
 }
@@ -297,6 +309,8 @@ async function toggleBlock(d) {
 document.addEventListener('click', e => {
   const l = e.target.closest('[data-lang]');
   if (l) { lang = localStorage.lang = l.dataset.lang; render(); return; }
+  const g = e.target.closest('[data-group]');
+  if (g) return openGroup(g.dataset.group);
   const b = e.target.closest('.device');
   if (b) openDevice(b.dataset.mac);
 });
@@ -307,6 +321,11 @@ $('rename').addEventListener('close', async () => {
   if (action === 'block') return toggleBlock(d);
   if (action !== 'save') return;
   const name = $('name').value.trim();
+  if (d.group) {
+    if (await send('PUT', `/api/groups/${d.group}`, { name })) lost = true;
+    else state.groups[d.group] = name;
+    return render();
+  }
   if (await send('PUT', `/api/devices/${d.mac}`, { name })) lost = true;
   else { const now = state.devices.find(x => x.mac === d.mac); if (now) now.name = name; }
   render();
@@ -349,7 +368,8 @@ stream.onerror = () => { lost = true; render(); };
 addEventListener('resize', () => state && render());
 render();
 $('map').addEventListener('keydown', e => {
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.mac) { e.preventDefault(); openDevice(e.target.dataset.mac); }
+  const { mac, group } = e.target.dataset;
+  if ((e.key === 'Enter' || e.key === ' ') && (mac || group)) { e.preventDefault(); mac ? openDevice(mac) : openGroup(group); }
 });
 initWhy(render);
 loadDays();

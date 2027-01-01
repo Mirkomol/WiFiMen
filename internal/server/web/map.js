@@ -10,6 +10,7 @@ const picture = (kind, x, y, size = 96) =>
 function kindOf(d) {
   const name = d.name.toLowerCase();
   if (/tv|televi|телев|телик/.test(name)) return 'tv';
+  if (/repeat|extender|kengayt|репит|_plus|_ext| ext/.test(name)) return 'repeater';
   if (d.thisHost || /mac|noutbuk|laptop|komp|pc|ноут|комп/.test(name)) return 'computer';
   if (d.private || /phone|iphone|telefon|android|телефон|samsung|redmi/.test(name)) return 'phone';
   return 'other';
@@ -20,11 +21,11 @@ function groups(devices) {
   const online = devices.filter(d => d.online).sort((a, b) => a.mac.localeCompare(b.mac));
   const repeaters = [...new Set(online.map(d => d.via).filter(Boolean))].sort();
   return [
-    { key: '5GHz', hub: null, title: '5 GHz', band: '5', list: online.filter(d => !d.via && d.band === '5GHz') },
-    { key: '2.4GHz', hub: null, title: '2.4 GHz', band: '24', list: online.filter(d => !d.via && d.band === '2.4GHz') },
+    { key: '5GHz', hub: null, title: state.groups['5GHz'] || '5 GHz', band: '5', list: online.filter(d => !d.via && d.band === '5GHz') },
+    { key: '2.4GHz', hub: null, title: state.groups['2.4GHz'] || '2.4 GHz', band: '24', list: online.filter(d => !d.via && d.band === '2.4GHz') },
     ...repeaters.map((via, i) => {
       const list = online.filter(d => d.via === via);
-      return { key: via, hub: 'repeater', title: `${t().repeater}${repeaters.length > 1 ? ` ${i + 1}` : ''}`, band: list[0].band === '5GHz' ? '5' : '24', list };
+      return { key: via, hub: 'repeater', title: state.groups[via] || `${t().repeater}${repeaters.length > 1 ? ` ${i + 1}` : ''}`, band: list[0].band === '5GHz' ? '5' : '24', list };
     }),
   ].filter(g => g.list.length);
 }
@@ -34,7 +35,7 @@ function drawMap() {
   const chart = $('map'), branches = groups(state.devices);
   const busy = d => d.pps >= 100 ? 2 : d.pps >= 5 ? 1 : 0;
   // Redraw only on a visible change, so the animation runs smoothly.
-  const key = lang + JSON.stringify(branches.map(g => [g.key, g.list.map(d => [d.mac, label(d), kindOf(d), busy(d)])]));
+  const key = lang + JSON.stringify(branches.map(g => [g.key, g.title, g.list.map(d => [d.mac, label(d), kindOf(d), busy(d)])]));
   if (key === drawnMap) return;
   drawnMap = key;
   const focused = chart.contains(document.activeElement) ? document.activeElement.dataset.mac : null;
@@ -63,8 +64,11 @@ function drawMap() {
     const cx = x + g.width / 2;
     const speed = Math.max(...g.list.map(busy));
     link(`M${mid} 200C${mid} 250 ${cx} 225 ${cx} 272`, g.band, speed);
-    if (g.hub) nodes.push(picture('repeater', cx, HUB, 104), text(cx, HUB + 24, g.title, 'title'));
-    else nodes.push(svg('rect', { x: cx - 38, y: 272, width: 76, height: 28, rx: 14, class: `pill b${g.band}` }), text(cx, 291, g.title, 'pilltext'));
+    const hub = svg('g', { class: 'node group', tabindex: 0, role: 'button', 'data-group': g.key, 'aria-label': `${g.title}: ${t().groupName}` });
+    const wide = Math.max(76, g.title.length * 8 + 24);
+    if (g.hub) hub.append(picture('repeater', cx, HUB, 104), text(cx, HUB + 24, g.title, 'title'));
+    else hub.append(svg('rect', { x: cx - wide / 2, y: 272, width: wide, height: 28, rx: 14, class: `pill b${g.band}` }), text(cx, 291, g.title, 'pilltext'));
+    nodes.push(hub);
 
     const from = g.hub ? HUB + 34 : 300;
     const left = cx - g.cols * CELL / 2;
