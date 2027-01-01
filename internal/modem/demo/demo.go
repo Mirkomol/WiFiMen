@@ -3,8 +3,11 @@ package demo
 
 import (
 	"context"
+	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
+	"slices"
 	"sync"
 	"time"
 
@@ -18,6 +21,7 @@ type Modem struct {
 	last    time.Time
 	traffic source.Traffic
 	clients []source.Client
+	blocked map[string]bool
 }
 
 var _ source.Modem = (*Modem)(nil)
@@ -31,9 +35,9 @@ func New() *Modem {
 		band source.Band
 		link float64
 	}{
-		{"02:00:5e:00:00:01", source.Band24, 58}, {"02:00:5e:00:00:02", source.Band24, 206},
-		{"00:00:5e:00:53:03", source.Band24, 20}, {"02:00:5e:00:00:04", source.Band24, 144},
-		{"00:00:5e:00:53:05", source.Band24, 72}, {"02:00:5e:00:00:06", source.Band5, 866},
+		{"06:00:5e:00:00:01", source.Band24, 58}, {"0a:00:5e:00:00:02", source.Band24, 206},
+		{"00:00:5e:00:53:03", source.Band24, 20}, {"0a:00:5e:00:00:04", source.Band24, 144},
+		{"0a:00:5e:00:00:05", source.Band24, 72}, {"02:00:5e:00:00:06", source.Band5, 866},
 	} {
 		m.clients = append(m.clients, source.Client{MAC: c.mac, Band: c.band, LinkMbps: c.link, TxPackets: uint64(i)})
 	}
@@ -55,6 +59,44 @@ func (m *Modem) advance() {
 	}
 }
 
+// Addresses implements source.Blocker.
+func (m *Modem) Addresses(context.Context) (map[string]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := map[string]string{HostIP: "02:00:5e:00:00:06"}
+	for i, c := range m.clients {
+		if c.MAC != out[HostIP] {
+			out[fmt.Sprintf("192.0.2.%d", 20+i)] = c.MAC
+		}
+	}
+	return out, nil
+}
+
+// HostIP is the address the demo gives this computer.
+const HostIP = "192.0.2.10"
+
+// Blocked implements source.Blocker.
+func (m *Modem) Blocked(context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return slices.Sorted(maps.Keys(m.blocked)), nil
+}
+
+// SetBlocked implements source.Blocker.
+func (m *Modem) SetBlocked(_ context.Context, mac string, blocked bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.blocked == nil {
+		m.blocked = map[string]bool{}
+	}
+	if blocked {
+		m.blocked[mac] = true
+	} else {
+		delete(m.blocked, mac)
+	}
+	return nil
+}
+
 // Health implements source.HealthReporter.
 func (m *Modem) Health(context.Context) (source.Health, error) {
 	return source.Health{CPU: 7, Memory: 55, UptimeSeconds: 16 * 86400}, nil
@@ -73,5 +115,5 @@ func (m *Modem) Clients(context.Context) ([]source.Client, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.advance()
-	return append([]source.Client{}, m.clients...), nil
+	return slices.DeleteFunc(slices.Clone(m.clients), func(c source.Client) bool { return m.blocked[c.MAC] }), nil
 }

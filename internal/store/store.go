@@ -4,6 +4,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -35,6 +36,8 @@ func Open(path string) (*Store, error) {
 		CREATE TABLE IF NOT EXISTS devices(mac TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '',
 			first_seen INTEGER NOT NULL, last_seen INTEGER NOT NULL);
 		CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value REAL NOT NULL);
+		CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL,
+			kind TEXT NOT NULL, mac TEXT NOT NULL, minutes INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
 		CREATE TABLE IF NOT EXISTS days(day TEXT PRIMARY KEY, down INTEGER NOT NULL, up INTEGER NOT NULL);`)
 	if err != nil {
 		db.Close()
@@ -86,11 +89,17 @@ type Device struct {
 	LastSeen  time.Time
 }
 
-// Seen records that mac was connected at t.
-func (s *Store) Seen(mac string, t time.Time) error {
-	_, err := s.db.Exec(`INSERT INTO devices(mac, first_seen, last_seen) VALUES(?, ?, ?)
-		ON CONFLICT(mac) DO UPDATE SET last_seen = excluded.last_seen`, mac, t.Unix(), t.Unix())
-	return err
+// Seen records that mac was connected at t and reports whether it is new.
+func (s *Store) Seen(mac string, t time.Time) (bool, error) {
+	res, err := s.db.Exec(`INSERT OR IGNORE INTO devices(mac, first_seen, last_seen) VALUES(?, ?, ?)`, mac, t.Unix(), t.Unix())
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return n > 0, err
+	}
+	_, err = s.db.Exec(`UPDATE devices SET last_seen = ? WHERE mac = ?`, t.Unix(), mac)
+	return false, err
 }
 
 // Rename sets the name of a known device and reports whether it exists.
@@ -124,18 +133,83 @@ func (s *Store) Devices() ([]Device, error) {
 }
 
 // Plan returns the tariff speed in Mbit/s, or 0 when not set.
-func (s *Store) Plan() (float64, error) {
+func (s *Store) Plan() (float64, error) { return s.number("plan") }
+
+// SetPlan stores the tariff speed.
+func (s *Store) SetPlan(mbps float64) error { return s.setNumber("plan", mbps) }
+
+// Event is something worth telling the user about.
+type Event struct {
+	ID      int64  `json:"id"`
+	At      int64  `json:"at"`
+	Kind    string `json:"kind"`
+	MAC     string `json:"mac,omitempty"`
+	Minutes int    `json:"minutes,omitempty"`
+}
+
+// AddEvent stores e and keeps only the newest hundred.
+func (s *Store) AddEvent(e Event) error {
+	if _, err := s.db.Exec(`INSERT INTO events(at, kind, mac, minutes) VALUES(?, ?, ?, ?)`, e.At, e.Kind, e.MAC, e.Minutes); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(`DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - 100`)
+	return err
+}
+
+// Events returns what the user has not dismissed, newest first.
+func (s *Store) Events() ([]Event, error) {
+	rows, err := s.db.Query(`SELECT id, at, kind, mac, minutes FROM events WHERE seen = 0 ORDER BY id DESC LIMIT 20`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []Event{}
+	for rows.Next() {
+		var e Event
+		if err := rows.Scan(&e.ID, &e.At, &e.Kind, &e.MAC, &e.Minutes); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// Dismiss hides an event.
+func (s *Store) Dismiss(id int64) error {
+	_, err := s.db.Exec(`UPDATE events SET seen = 1 WHERE id = ?`, id)
+	return err
+}
+
+// Language returns the language last chosen in the panel.
+func (s *Store) Language() (string, error) {
+	p, err := s.number("language")
+	codes := []string{"uz", "ru", "en"}
+	if err != nil || int(p) < 0 || int(p) >= len(codes) {
+		return "uz", err
+	}
+	return codes[int(p)], nil
+}
+
+// SetLanguage stores the language for messages sent outside the app.
+func (s *Store) SetLanguage(code string) error {
+	i := slices.Index([]string{"uz", "ru", "en"}, code)
+	if i < 0 {
+		return errors.New("unknown language")
+	}
+	return s.setNumber("language", float64(i))
+}
+
+func (s *Store) number(key string) (float64, error) {
 	var v float64
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = 'plan'`).Scan(&v)
+	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&v)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}
 	return v, err
 }
 
-// SetPlan stores the tariff speed.
-func (s *Store) SetPlan(mbps float64) error {
-	_, err := s.db.Exec(`INSERT INTO settings(key, value) VALUES('plan', ?)
-		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, mbps)
+func (s *Store) setNumber(key string, v float64) error {
+	_, err := s.db.Exec(`INSERT INTO settings(key, value) VALUES(?, ?)
+		ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, v)
 	return err
 }

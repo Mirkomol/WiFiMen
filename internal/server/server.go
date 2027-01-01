@@ -2,14 +2,17 @@
 package server
 
 import (
+	"context"
 	"embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io/fs"
 	"log"
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +20,8 @@ import (
 
 	"github.com/Mirkomol/WiFiMen/internal/collector"
 	"github.com/Mirkomol/WiFiMen/internal/diagnose"
+	"github.com/Mirkomol/WiFiMen/internal/notify"
+	"github.com/Mirkomol/WiFiMen/internal/source"
 	"github.com/Mirkomol/WiFiMen/internal/store"
 )
 
@@ -27,7 +32,7 @@ var macPattern = regexp.MustCompile(`^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$`)
 
 // New returns the handler. It answers only requests addressed to this
 // computer, which stops other web sites from reaching it through DNS rebinding.
-func New(c *collector.Collector, s *store.Store, d diagnose.Runner) http.Handler {
+func New(c *collector.Collector, s *store.Store, d diagnose.Runner, tg *notify.Telegram) http.Handler {
 	var running sync.Mutex
 	files, err := fs.Sub(web, "web")
 	if err != nil {
@@ -142,6 +147,103 @@ func New(c *collector.Collector, s *store.Store, d diagnose.Runner) http.Handler
 		reply(w, d.Run(r.Context(), snap, plan, body.Speed), nil)
 	})
 
+	mux.HandleFunc("PUT /api/devices/{mac}/blocked", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Blocked *bool `json:"blocked"`
+		}
+		mac := r.PathValue("mac")
+		if !macPattern.MatchString(mac) || !readJSON(w, r, &body) || body.Blocked == nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		// A change half done is worse than a slow one, so a closed page does
+		// not cancel it.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
+		defer cancel()
+		err := c.SetBlocked(ctx, mac, *body.Blocked)
+		switch {
+		case err == nil:
+			w.WriteHeader(http.StatusNoContent)
+		case errors.Is(err, collector.ErrThisHost):
+			fail(w, http.StatusConflict, "this_host")
+		case errors.Is(err, source.ErrAllowList):
+			fail(w, http.StatusConflict, "allow_list")
+		default:
+			log.Print("block: ", err)
+			fail(w, http.StatusBadGateway, "block_failed")
+		}
+	})
+	mux.HandleFunc("DELETE /api/events/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+		if err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if err := s.Dismiss(id); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("PUT /api/language", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Language string `json:"language"`
+		}
+		if !readJSON(w, r, &body) || s.SetLanguage(body.Language) != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /api/telegram", func(w http.ResponseWriter, r *http.Request) {
+		reply(w, map[string]bool{"connected": tg.Connected()}, nil)
+	})
+	telegramFail := func(w http.ResponseWriter, err error) {
+		switch {
+		case errors.Is(err, notify.ErrToken):
+			fail(w, http.StatusBadRequest, "token")
+		case errors.Is(err, notify.ErrNoCode):
+			fail(w, http.StatusConflict, "no_code")
+		default:
+			log.Print(err)
+			fail(w, http.StatusBadGateway, "telegram_failed")
+		}
+	}
+	mux.HandleFunc("POST /api/telegram", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Token string `json:"token"`
+		}
+		if !readJSON(w, r, &body) {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		code, bot, err := tg.Start(r.Context(), strings.TrimSpace(body.Token))
+		if err != nil {
+			telegramFail(w, err)
+			return
+		}
+		reply(w, map[string]string{"code": code, "bot": bot}, nil)
+	})
+	mux.HandleFunc("POST /api/telegram/confirm", func(w http.ResponseWriter, r *http.Request) {
+		var body struct{}
+		if !readJSON(w, r, &body) {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		if err := tg.Confirm(r.Context()); err != nil {
+			telegramFail(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("DELETE /api/telegram", func(w http.ResponseWriter, r *http.Request) {
+		if err := tg.Forget(); err != nil {
+			reply(w, nil, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
 		if h, _, err := net.SplitHostPort(host); err == nil {
@@ -166,6 +268,13 @@ type settings struct {
 func readJSON(w http.ResponseWriter, r *http.Request, v any) bool {
 	return r.Header.Get("Content-Type") == "application/json" &&
 		json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(v) == nil
+}
+
+// fail answers with a code the interface turns into words.
+func fail(w http.ResponseWriter, status int, code string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(map[string]string{"error": code})
 }
 
 func reply(w http.ResponseWriter, v any, err error) {

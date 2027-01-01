@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"github.com/Mirkomol/WiFiMen/internal/diagnose"
 	"github.com/Mirkomol/WiFiMen/internal/modem/btg710ax"
 	"github.com/Mirkomol/WiFiMen/internal/modem/demo"
+	"github.com/Mirkomol/WiFiMen/internal/notify"
 	"github.com/Mirkomol/WiFiMen/internal/probe"
 	"github.com/Mirkomol/WiFiMen/internal/secret"
 	"github.com/Mirkomol/WiFiMen/internal/server"
@@ -83,14 +85,18 @@ func serve(host, listen string, useDemo, withParent bool, interval time.Duration
 			cancel()
 		}()
 	}
-	c := &collector.Collector{Modem: modem, Store: st, Interval: interval, HostMACs: macs, Demo: useDemo}
+	tg := &notify.Telegram{API: "https://api.telegram.org", Demo: useDemo}
+	c := &collector.Collector{Notify: tg, Modem: modem, Store: st, Interval: interval, HostMACs: macs, HostIPs: localIPs(useDemo), Demo: useDemo}
 
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err
 	}
 	go c.Run(ctx)
-	srv := &http.Server{Handler: server.New(c, st, diagnose.Runner{Probe: prober, Modem: modem, Gateway: gateway}), ReadHeaderTimeout: 5 * time.Second,
+	if !useDemo {
+		go c.WatchInternet(ctx, collector.Reachable)
+	}
+	srv := &http.Server{Handler: server.New(c, st, diagnose.Runner{Probe: prober, Modem: modem, Gateway: gateway}, tg), ReadHeaderTimeout: 5 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx }}
 	go func() {
 		<-ctx.Done()
@@ -101,4 +107,21 @@ func serve(host, listen string, useDemo, withParent bool, interval time.Duration
 		return err
 	}
 	return nil
+}
+
+// localIPs lists this computer's addresses, to find it in the modem's tables.
+func localIPs(useDemo bool) (ips []string) {
+	if useDemo {
+		return []string{demo.HostIP}
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		log.Print(err)
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLoopback() {
+			ips = append(ips, n.IP.String())
+		}
+	}
+	return ips
 }

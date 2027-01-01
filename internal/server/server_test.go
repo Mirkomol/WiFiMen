@@ -10,6 +10,7 @@ import (
 	"github.com/Mirkomol/WiFiMen/internal/collector"
 	"github.com/Mirkomol/WiFiMen/internal/diagnose"
 	"github.com/Mirkomol/WiFiMen/internal/modem/demo"
+	"github.com/Mirkomol/WiFiMen/internal/notify"
 	"github.com/Mirkomol/WiFiMen/internal/probe"
 	"github.com/Mirkomol/WiFiMen/internal/store"
 )
@@ -22,7 +23,7 @@ func TestGuards(t *testing.T) {
 	defer st.Close()
 	st.Seen("02:00:00:00:00:01", time.Now())
 	h := New(&collector.Collector{Store: st}, st,
-		diagnose.Runner{Probe: probe.Demo{}, Modem: demo.New(), Gateway: "192.168.1.1"})
+		diagnose.Runner{Probe: probe.Demo{}, Modem: demo.New(), Gateway: "192.168.1.1"}, &notify.Telegram{Demo: true})
 
 	for _, c := range []struct {
 		method, host, path, kind, body string
@@ -30,6 +31,10 @@ func TestGuards(t *testing.T) {
 	}{
 		{"GET", "localhost:8090", "/api/state", "", "", 200},
 		{"PUT", "localhost", "/api/settings", "application/json", `{"plan":100}`, 204},
+		{"PUT", "localhost", "/api/devices/02:00:00:00:00:01/blocked", "text/plain", `{"blocked":true}`, 400},
+		{"PUT", "localhost", "/api/devices/02:00:00:00:00:01/blocked", "application/json", `{}`, 400},
+		{"PUT", "localhost", "/api/language", "application/json", `{"language":"ru"}`, 204},
+		{"POST", "localhost", "/api/telegram", "application/json", `{"token":"x"}`, 400},
 		{"PUT", "localhost", "/api/settings", "application/json", `{"plan":-1}`, 400},
 		{"POST", "localhost", "/api/diagnose", "text/plain", `{}`, 400},
 		{"POST", "localhost", "/api/diagnose", "application/json", `{"speed":true}`, 200},

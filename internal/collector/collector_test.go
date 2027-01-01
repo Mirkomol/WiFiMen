@@ -2,10 +2,12 @@ package collector
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/Mirkomol/WiFiMen/internal/modem/demo"
 	"github.com/Mirkomol/WiFiMen/internal/source"
 	"github.com/Mirkomol/WiFiMen/internal/store"
 )
@@ -45,5 +47,41 @@ func TestPollBuildsSnapshot(t *testing.T) {
 	}
 	if ok, _ := st.Rename("0a:00:00:00:00:01", "Phone"); !ok {
 		t.Error("rename failed")
+	}
+}
+
+func TestAlerts(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	c := &Collector{Modem: demo.New(), Store: st, Interval: time.Second, HostIPs: []string{demo.HostIP}}
+
+	// The very first read learns the devices without alerting.
+	if err := c.poll(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if e, _ := st.Events(); len(e) != 0 {
+		t.Fatalf("first run alerted: %+v", e)
+	}
+
+	var o outage
+	at := time.Unix(1000, 0)
+	for i, ok := range []bool{false, false, true, false, false, false, false, true} {
+		c.checkInternet(ctx, &o, ok, at.Add(time.Duration(i)*time.Minute))
+	}
+	e, _ := st.Events()
+	if len(e) != 2 || e[0].Kind != InternetUp || e[0].Minutes != 4 || e[1].Kind != InternetDown {
+		t.Fatalf("events = %+v", e)
+	}
+	// Known only through the modem's table, as behind a repeater.
+	if err := c.SetBlocked(ctx, "02:00:5e:00:00:06", true); !errors.Is(err, ErrThisHost) {
+		t.Errorf("blocking this computer: %v", err)
+	}
+	c.HostIPs = nil
+	if err := c.SetBlocked(ctx, "02:00:5e:00:00:01", true); err == nil {
+		t.Error("blocked without knowing which device is this computer")
 	}
 }

@@ -1,21 +1,22 @@
 import AppKit
 import ServiceManagement
+import UserNotifications
 import WebKit
 
 // MARK: - Words
 
 let words: [String: [String: String]] = [
-    "uz": ["open": "WiFiMen oynasi", "why": "Nega sekin?", "login": "Modem paroli…", "atLogin": "Mac yonganda ishga tushsin",
+    "uz": ["new_device": "Yangi qurilma ulandi", "internet_down": "Internet uzildi", "internet_up": "Internet qaytdi", "open": "WiFiMen oynasi", "why": "Nega sekin?", "login": "Modem paroli…", "atLogin": "Mac yonganda ishga tushsin",
            "quit": "Chiqish", "down": "Yuklab olinyapti", "up": "Yuborilyapti", "today": "Bugun jami", "noData": "O‘lchanyapti…",
            "title": "Modemga kirish", "text": "Login va parol odatda modem ostidagi yorliqda yozilgan. Ular faqat shu Mac’ning Keychain’ida saqlanadi.",
            "user": "Login", "password": "Parol", "save": "Kirish", "cancel": "Bekor qilish", "checking": "Tekshirilyapti…",
            "failed": "Modemga kirib bölmadi", "stopped": "WiFiMen ishga tushmadi", "retry": "Qayta urinish", "reload": "Yangilash"],
-    "ru": ["open": "Окно WiFiMen", "why": "Почему медленно?", "login": "Пароль модема…", "atLogin": "Запускать при входе в Mac",
+    "ru": ["new_device": "Подключилось новое устройство", "internet_down": "Интернет пропал", "internet_up": "Интернет вернулся", "open": "Окно WiFiMen", "why": "Почему медленно?", "login": "Пароль модема…", "atLogin": "Запускать при входе в Mac",
            "quit": "Выйти", "down": "Загрузка", "up": "Отдача", "today": "Всего за сегодня", "noData": "Измеряем…",
            "title": "Вход в модем", "text": "Логин и пароль обычно указаны на наклейке под модемом. Они хранятся только в Связке ключей этого Mac.",
            "user": "Логин", "password": "Пароль", "save": "Войти", "cancel": "Отмена", "checking": "Проверяем…",
            "failed": "Не удалось войти в модем", "stopped": "WiFiMen не запустился", "retry": "Повторить", "reload": "Обновить"],
-    "en": ["open": "WiFiMen window", "why": "Why is it slow?", "login": "Modem password…", "atLogin": "Start when you log in",
+    "en": ["new_device": "A new device joined", "internet_down": "The internet went down", "internet_up": "The internet is back", "open": "WiFiMen window", "why": "Why is it slow?", "login": "Modem password…", "atLogin": "Start when you log in",
            "quit": "Quit", "down": "Downloading", "up": "Uploading", "today": "Total today", "noData": "Measuring…",
            "title": "Sign in to the modem", "text": "The user name and password are usually on the label under the modem. They are kept only in this Mac’s Keychain.",
            "user": "User name", "password": "Password", "save": "Sign in", "cancel": "Cancel", "checking": "Checking…",
@@ -98,12 +99,14 @@ final class DragStrip: NSView {
 struct State: Decodable {
     struct Sample: Decodable { let down, up: Double }
     struct Day: Decodable { let down, up: Double }
+    struct Event: Decodable { let id: Int; let kind: String; let mac: String?; let minutes: Int? }
+    let events: [Event]
     let live: [Sample]
     let today: Day
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate, WKScriptMessageHandler, WKNavigationDelegate {
     private let server = Server()
     private var window: NSWindow!
     private var web: WKWebView!
@@ -154,6 +157,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         let menu = NSMenu()
         menu.delegate = self
         status.menu = menu
+
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
 
         showWindow()
         Task {
@@ -214,7 +221,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
             return
         }
         latest = state
+        announce(state.events)
         status.button?.title = state.live.last.map { String(format: " ↓%.1f ↑%.1f", $0.down, $0.up) } ?? ""
+    }
+
+    /// Shows each event once, also across restarts.
+    private func announce(_ events: [State.Event]) {
+        let key = demo ? "demoEvent" : "lastEvent"
+        let seen = UserDefaults.standard.integer(forKey: key)
+        for event in events.reversed() where event.id > seen {
+            let content = UNMutableNotificationContent()
+            content.title = L(event.kind)
+            content.body = event.mac ?? event.minutes.map { "\($0) min" } ?? ""
+            content.sound = .default
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(key)-\(event.id)", content: content, trigger: nil))
+        }
+        if let newest = events.first?.id, newest > seen { UserDefaults.standard.set(newest, forKey: key) }
+    }
+
+    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, willPresent _: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_: UNUserNotificationCenter, didReceive _: UNNotificationResponse) async {
+        await showWindow()
     }
 
     // The menu bar menu is rebuilt each time it opens.
@@ -296,9 +326,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, WKScri
         UserDefaults.standard.set(code, forKey: "lang")
     }
 
-    // Only the panel itself is shown here.
+    // Only the panel itself is shown here; the speed tests open in the browser.
     func webView(_: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
-        action.request.url?.host == "127.0.0.1" ? .allow : .cancel
+        guard let url = action.request.url else { return .cancel }
+        if url.host == "127.0.0.1" { return .allow }
+        if action.navigationType == .linkActivated, url.scheme == "https", ["www.speedtest.net", "fast.com"].contains(url.host) {
+            NSWorkspace.shared.open(url)
+        }
+        return .cancel
     }
 
     // Closing the window leaves the app measuring from the menu bar.

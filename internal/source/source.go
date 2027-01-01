@@ -1,7 +1,10 @@
 // Package source defines what a modem driver can report.
 package source
 
-import "context"
+import (
+	"context"
+	"errors"
+)
 
 // Band is a Wi-Fi frequency band.
 type Band string
@@ -37,6 +40,19 @@ type Health struct {
 // HealthReporter is implemented by modems that can report their condition.
 type HealthReporter interface {
 	Health(ctx context.Context) (Health, error)
+}
+
+// ErrAllowList means the modem only admits listed devices, a mode WiFiMen
+// does not edit.
+var ErrAllowList = errors.New("the modem uses an allow list; change it in the modem panel")
+
+// Blocker is implemented by modems that can keep a device off the network.
+type Blocker interface {
+	// Addresses maps each local IP to the MAC the modem sees for it, which a
+	// Wi-Fi repeater can make different from the device's own.
+	Addresses(ctx context.Context) (map[string]string, error)
+	Blocked(ctx context.Context) ([]string, error)
+	SetBlocked(ctx context.Context, mac string, blocked bool) error
 }
 
 // Modem is implemented by every supported modem.

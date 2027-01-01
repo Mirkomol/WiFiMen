@@ -1,7 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 let lang = localStorage.lang in I18N ? localStorage.lang : 'uz';
-let state = null, days = [], lost = false;
+let state = null, days = [], lost = false, sentLang = '';
 const t = () => I18N[lang];
 
 const el = (tag, props = {}, ...kids) => {
@@ -18,7 +18,7 @@ const svg = (tag, attrs, text) => {
 const num = (v, digits = 1) => v.toLocaleString(t().locale, { maximumFractionDigits: digits });
 const bytes = b => b >= 1e9 ? [num(b / 1e9), 'GB'] : [num(b / 1e6, 0), 'MB'];
 const size = b => bytes(b).join(' ');
-const label = d => d.name || (d.thisHost ? t().thisHost : `${t().unnamed} …${d.mac.slice(-5)}`);
+const label = d => d.name || (d.thisHost ? t().thisHost : d.ip || `${t().unnamed} …${d.mac.slice(-5)}`);
 
 // Speed thresholds in Mbit/s for the one-sentence summary.
 function headline() {
@@ -46,14 +46,17 @@ function glyph(d) {
 function device(d) {
   const state_ = d.pps >= 100 ? t().active : d.pps >= 5 ? t().some : t().idle;
   const meta = [];
-  if (d.online) {
+  if (d.blocked) {
+    meta.push(t().blocked);
+  } else if (d.online) {
     const q = d.link >= 100 ? t().good : d.link >= 40 ? t().fair : t().weak;
     meta.push(`${q}, ${num(d.link, 0)} Mbit`);
   } else {
-    meta.push(t().seen(new Date(d.lastSeen * 1000).toLocaleString(t().locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })));
+    meta.push(t().seen(new Date(d.lastSeen * 1000).toLocaleString(t().locale, { day: 'numeric', month: '2-digit', hour: '2-digit', minute: '2-digit' })));
   }
   if (d.thisHost && d.name) meta.push(t().thisHost);
   if (d.private && !d.thisHost) meta.push(t().private);
+  if (d.via) meta.push(t().viaRepeater);
 
   const button = el('button', { className: 'device', type: 'button' }, glyph(d), el('b', { textContent: label(d) }));
   button.dataset.mac = d.mac;
@@ -165,7 +168,7 @@ hover($('days'), $('daysTip'), at => {
   return v ? { x: xs[i], text: `${v.day}\n${t().dl}: ${size(v.down)}\n${t().ul}: ${size(v.up)}` } : null;
 });
 
-const current = () => ['devices', 'why', 'history'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+const current = () => ['devices', 'map', 'why', 'history', 'alerts'].includes(location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
 addEventListener('hashchange', () => { render(); scrollTo(0, 0); });
 
 function render() {
@@ -179,6 +182,7 @@ function render() {
   document.querySelector(`#nav a[href="#${view}"]`).setAttribute('aria-current', 'page');
   // The Mac app's menu bar speaks the same language as the panel.
   window.webkit?.messageHandlers.lang.postMessage(lang);
+  if (sentLang !== lang) { sentLang = lang; send('PUT', '/api/language', { language: lang }); }
   if (!state) { $('headline').textContent = t().loading; return; }
 
   const error = lost ? t().errPanel : state.error === 'login' ? t().errLogin : state.error ? t().errNet : '';
@@ -202,36 +206,137 @@ function render() {
   fill($('band5'), fast);
   $('crowd').textContent = slow.length >= 5 && slow.length >= 3 * fast.length ? t().crowd(slow.length, fast.length) : '';
 
-  const offline = state.devices.filter(d => !d.online);
+  const blocked = state.devices.filter(d => d.blocked);
+  $('blockedBox').hidden = !blocked.length;
+  fill($('blocked'), blocked);
+  renderEvents();
+
+  const offline = state.devices.filter(d => !d.online && !d.blocked);
   $('offlineBox').hidden = !offline.length;
   $('offlineTitle').textContent = t().offline(offline.length);
   fill($('offline'), offline);
 
   if (view === 'overview') drawLive();
+  if (view === 'map') drawMap();
   if (view !== 'history') return;
   drawDays();
   if (!days.length) $('days').append(svg('text', { x: '50%', y: '50%', 'text-anchor': 'middle' }, t().noHistory));
+}
+
+// send returns '' on success, else the server's error code.
+async function send(method, url, body) {
+  const res = await fetch(url, { method, headers: body && { 'Content-Type': 'application/json' }, body: body && JSON.stringify(body) }).catch(() => null);
+  if (res?.ok) return '';
+  return (await res?.json().catch(() => null))?.error ?? 'failed';
+}
+
+const eventText = e => {
+  const d = e.mac && state.devices.find(d => d.mac === e.mac);
+  if (e.kind === 'new_device') return t().evNew(d ? label(d) : e.mac);
+  return e.kind === 'internet_up' ? t().evUp(e.minutes) : t().evDown;
+};
+let shownEvents = '';
+function renderEvents() {
+  const events = state.events.slice(0, 3);
+  // Rebuild only on change, so live updates do not steal focus.
+  const key = lang + events.map(e => `${e.id}:${eventText(e)}`).join();
+  if (key === shownEvents) return;
+  shownEvents = key;
+  $('events').replaceChildren(...events.map(e => {
+    const time = new Date(e.at * 1000).toLocaleString(t().locale, { day: 'numeric', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const item = el('li', { className: 'card' }, el('span', {}, el('b', { textContent: eventText(e) }), el('small', { textContent: time })));
+    if (e.mac) {
+      const view = el('button', { type: 'button', className: 'primary', textContent: t().review });
+      view.onclick = () => openDevice(e.mac);
+      item.append(view);
+    }
+    const close = el('button', { type: 'button', textContent: t().dismiss });
+    close.onclick = async () => {
+      if (await send('DELETE', `/api/events/${e.id}`)) return;
+      state.events = state.events.filter(x => x.id !== e.id);
+      render();
+    };
+    item.append(close);
+    return item;
+  }));
+}
+
+let opened = null;
+function openDevice(mac) {
+  const d = state.devices.find(d => d.mac === mac);
+  if (!d) return;
+  opened = d;
+  $('name').value = d.name;
+  $('mac').textContent = d.mac;
+  $('block').hidden = !state.canBlock || d.thisHost;
+  $('block').textContent = d.blocked ? t().unblock : t().block;
+  $('blockHint').textContent = d.thisHost ? t().noBlockSelf : d.private ? t().randomHint : '';
+  $('rename').returnValue = '';
+  $('rename').showModal();
+}
+
+function ask(text, yes) {
+  $('askText').textContent = text;
+  $('askYes').textContent = yes;
+  $('askYes').hidden = !yes;
+  $('ask').returnValue = '';
+  if (!$('ask').open) $('ask').showModal();
+  return new Promise(done => $('ask').addEventListener('close', () => done($('ask').returnValue === 'yes'), { once: true }));
+}
+
+async function toggleBlock(d) {
+  const block = !d.blocked;
+  if (!await ask((block ? t().askBlock : t().askUnblock)(label(d)) + (block && state.relayed ? ' ' + t().relayHint : ''), block ? t().block : t().unblock)) return;
+  $('busy').hidden = false;
+  $('busy').textContent = t().working;
+  const code = await send('PUT', `/api/devices/${d.mac}/blocked`, { blocked: block });
+  $('busy').hidden = true;
+  if (code) await ask(t().blockErr[code] ?? t().blockErr.block_failed, '');
 }
 
 document.addEventListener('click', e => {
   const l = e.target.closest('[data-lang]');
   if (l) { lang = localStorage.lang = l.dataset.lang; render(); return; }
   const b = e.target.closest('.device');
-  if (!b) return;
-  const d = state.devices.find(d => d.mac === b.dataset.mac);
-  $('name').value = d.name;
-  $('mac').textContent = d.mac;
-  $('rename').returnValue = '';
-  $('rename').showModal();
+  if (b) openDevice(b.dataset.mac);
 });
+// Not a submit button, so that Enter in the name field can never block.
+$('block').addEventListener('click', () => $('rename').close('block'));
 $('rename').addEventListener('close', async () => {
-  if ($('rename').returnValue !== 'save') return;
-  const mac = $('mac').textContent, name = $('name').value.trim();
-  const res = await fetch(`/api/devices/${mac}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name }) }).catch(() => null);
-  if (res?.ok) { const d = state.devices.find(d => d.mac === mac); if (d) d.name = name; }
-  else lost = true;
+  const action = $('rename').returnValue, d = opened;
+  if (action === 'block') return toggleBlock(d);
+  if (action !== 'save') return;
+  const name = $('name').value.trim();
+  if (await send('PUT', `/api/devices/${d.mac}`, { name })) lost = true;
+  else { const now = state.devices.find(x => x.mac === d.mac); if (now) now.name = name; }
   render();
 });
+
+async function loadTelegram() {
+  const res = await fetch('/api/telegram').catch(() => null);
+  if (!res?.ok) return;
+  const { connected } = await res.json();
+  $('tgOn').hidden = !connected;
+  $('tgOff').hidden = connected;
+}
+const tgResult = code => { $('tgStatus').textContent = code ? t().tgErr[code] ?? t().tgErr.telegram_failed : ''; };
+$('tgForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const res = await fetch('/api/telegram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: $('tgToken').value }) }).catch(() => null);
+  const body = await res?.json().catch(() => null);
+  if (!res?.ok) return tgResult(body?.error ?? 'telegram_failed');
+  tgResult('');
+  $('tgToken').value = '';
+  $('tgCodeText').textContent = t().tgCodeText(body.bot);
+  $('tgCode').textContent = body.code;
+  $('tgCodeBox').hidden = false;
+});
+$('tgConfirm').addEventListener('click', async () => {
+  const code = await send('POST', '/api/telegram/confirm', {});
+  tgResult(code);
+  if (!code) { $('tgCodeBox').hidden = true; loadTelegram(); }
+});
+$('tgForget').addEventListener('click', async () => { tgResult(await send('DELETE', '/api/telegram')); loadTelegram(); });
 
 async function loadDays() {
   const res = await fetch('/api/days').catch(() => null);
@@ -243,6 +348,10 @@ stream.onmessage = e => { state = JSON.parse(e.data); lost = false; render(); };
 stream.onerror = () => { lost = true; render(); };
 addEventListener('resize', () => state && render());
 render();
+$('map').addEventListener('keydown', e => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.dataset.mac) { e.preventDefault(); openDevice(e.target.dataset.mac); }
+});
 initWhy(render);
 loadDays();
+loadTelegram();
 setInterval(loadDays, 30_000);
